@@ -65,9 +65,13 @@ Deno.serve(async (req) => {
       body: JSON.stringify({ query, variables }),
     });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || j.errors) return json({ error: JSON.stringify(j.errors ?? r.status).slice(0, 300) }, 502);
+    if (!r.ok || j.errors) {
+      console.error("shopify error", r.status, JSON.stringify(j.errors ?? j).slice(0, 500), query.slice(0, 60));
+      return json({ error: JSON.stringify(j.errors ?? r.status).slice(0, 300) }, 502);
+    }
     return json(j);
   } catch (e) {
+    console.error("proxy error", (e as Error).message);
     return json({ error: String((e as Error).message) }, 502);
   }
 });
