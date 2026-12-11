@@ -1,24 +1,23 @@
-<!doctype html><html lang="ar"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#8A5A2B"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><meta name="apple-mobile-web-app-title" content="GG Orders"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html lang="ar"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#12121F"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><meta name="apple-mobile-web-app-title" content="GG Orders"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>GG Orders</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Reem+Kufi:wght@500;700&display=swap">
 <style>
 /* Layout: one working column — view switch, status tabs, then order cards with actions on the inline end */
-:root{
-  --bg:#F6F1EA; --surface:#FFFDF9; --fg:#2B211A; --muted:#7A6A5C; --line:#E4D9CC;
-  --accent:#8A5A2B; --accent-fg:#FFF8F0; --wa:#1F8F4E; --wa-fg:#FFFFFF;
-  --ok:#2E7D4F; --ok-bg:#E3F2E8; --wait:#9A6B00; --wait-bg:#FBF0D3; --bad:#B23B2E; --bad-bg:#F9E2DE; --sent:#2F5E8C; --sent-bg:#E1ECF7; --new:#5B4A3B; --new-bg:#EFE6DB;
+:root{--bg:#12121F; --surface:#1B1B2C; --fg:#F5F2EE; --muted:#A3A3B5; --line:#2C2C40;
+  --accent:#F28E31; --accent-fg:#12121F; --wa:#2BB566; --wa-fg:#0E1A12;
+  --ok:#7FD3A0; --ok-bg:#1E3427; --wait:#F0C766; --wait-bg:#3A2F14; --bad:#F29A8E; --bad-bg:#3E211C; --sent:#9CC3EA; --sent-bg:#1D2C3C; --new:#E4E4EE; --new-bg:#26263A; color-scheme:dark;
   --font-body:"IBM Plex Sans Arabic",system-ui,"Segoe UI",Tahoma,sans-serif;
   --font-display:"Reem Kufi","IBM Plex Sans Arabic",system-ui,sans-serif;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#1A1410; --surface:#241C16; --fg:#F3EBE2; --muted:#B8A796; --line:#3A2E25;
-  --accent:#D8B48A; --accent-fg:#1A1410; --wa:#2BB566; --wa-fg:#0E1A12;
-  --ok:#7FD3A0; --ok-bg:#1E3427; --wait:#F0C766; --wait-bg:#3A2F14; --bad:#F29A8E; --bad-bg:#3E211C; --sent:#9CC3EA; --sent-bg:#1D2C3C; --new:#E5D6C6; --new-bg:#332820;
+  --bg:#12121F; --surface:#1B1B2C; --fg:#F5F2EE; --muted:#A3A3B5; --line:#2C2C40;
+  --accent:#F28E31; --accent-fg:#12121F; --wa:#2BB566; --wa-fg:#0E1A12;
+  --ok:#7FD3A0; --ok-bg:#1E3427; --wait:#F0C766; --wait-bg:#3A2F14; --bad:#F29A8E; --bad-bg:#3E211C; --sent:#9CC3EA; --sent-bg:#1D2C3C; --new:#E4E4EE; --new-bg:#26263A;
   color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#1A1410; --surface:#241C16; --fg:#F3EBE2; --muted:#B8A796; --line:#3A2E25;
-  --accent:#D8B48A; --accent-fg:#1A1410; --wa:#2BB566; --wa-fg:#0E1A12;
-  --ok:#7FD3A0; --ok-bg:#1E3427; --wait:#F0C766; --wait-bg:#3A2F14; --bad:#F29A8E; --bad-bg:#3E211C; --sent:#9CC3EA; --sent-bg:#1D2C3C; --new:#E5D6C6; --new-bg:#332820;
+  --bg:#12121F; --surface:#1B1B2C; --fg:#F5F2EE; --muted:#A3A3B5; --line:#2C2C40;
+  --accent:#F28E31; --accent-fg:#12121F; --wa:#2BB566; --wa-fg:#0E1A12;
+  --ok:#7FD3A0; --ok-bg:#1E3427; --wait:#F0C766; --wait-bg:#3A2F14; --bad:#F29A8E; --bad-bg:#3E211C; --sent:#9CC3EA; --sent-bg:#1D2C3C; --new:#E4E4EE; --new-bg:#26263A;
   color-scheme:dark}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:15px;line-height:1.6;direction:rtl}
@@ -87,7 +86,7 @@ h1{font-family:var(--font-display);font-weight:700;font-size:1.9rem;margin:0;tex
 <div class="wrap">
   <header>
     <div>
-      <h1 id="title">تأكيد أوردرات الدفع عند الاستلام</h1>
+      <h1 id="title"><img src="icon.png" alt="" style="width:1.3em;height:1.3em;vertical-align:-.25em;margin-inline-end:.4em;border-radius:6px">تأكيد أوردرات الدفع عند الاستلام</h1>
       <p class="sub" id="subtitle">الأوردرات المفتوحة اللي لسه ماتشحنتش. ابعت للعميل على واتساب، وسجّل رده هنا.</p>
     </div>
     <button class="btn" id="refresh" type="button">↻ تحديث</button>
