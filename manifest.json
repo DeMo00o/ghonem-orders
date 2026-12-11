@@ -1,0 +1,11 @@
+{
+  "name": "تأكيد أوردرات Ghonem",
+  "short_name": "أوردرات غنيم",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#F6F1EA",
+  "theme_color": "#8A5A2B"
+}
