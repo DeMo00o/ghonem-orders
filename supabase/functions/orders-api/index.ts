@@ -67,7 +67,8 @@ Deno.serve(async (req) => {
     const j = await r.json().catch(() => ({}));
     if (!r.ok || j.errors) {
       console.error("shopify error", r.status, JSON.stringify(j.errors ?? j).slice(0, 500), query.slice(0, 60));
-      return json({ error: JSON.stringify(j.errors ?? r.status).slice(0, 300) }, 502);
+      // GraphQL errors (e.g. a missing scope) won't fix themselves, so 400 = page shows it and doesn't retry.
+      return json({ error: j.errors?.[0]?.message ?? "Shopify HTTP " + r.status }, j.errors ? 400 : 502);
     }
     return json(j);
   } catch (e) {
