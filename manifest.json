@@ -1,6 +1,6 @@
 {
-  "name": "تأكيد أوردرات Ghonem",
-  "short_name": "أوردرات غنيم",
+  "name": "GG Orders",
+  "short_name": "GG Orders",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -8,6 +8,12 @@
   "lang": "ar",
   "background_color": "#12121F",
   "theme_color": "#12121F",
-  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }]
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
 }
-
