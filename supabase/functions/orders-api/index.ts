@@ -1,8 +1,9 @@
-// Shopify proxy for the Ghonem orders page. Gate: APP_PASSWORD. Reads are free; writes are limited to the two tag mutations the page uses.
+// Shopify proxy for the Ghonem orders page. Gate: APP_PASSWORD. Reads are free; writes are limited to the two tag mutations and order cancel the page uses.
 const SHOP = "m0kcbu-ij.myshopify.com";
 const API_VERSION = "2025-10";
 const ADD = "mutation($id: ID!, $tags: [String!]!){ tagsAdd(id: $id, tags: $tags){ userErrors{ message } } }";
 const REMOVE = "mutation($id: ID!, $tags: [String!]!){ tagsRemove(id: $id, tags: $tags){ userErrors{ message } } }";
+const CANCEL = "mutation($id: ID!){ orderCancel(orderId: $id, reason: CUSTOMER, restock: true, notifyCustomer: false, staffNote: \"Refused on COD confirmation (GG Orders)\"){ orderCancelUserErrors{ message } } }";
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "content-type, x-app-password",
@@ -47,6 +48,7 @@ async function shopifyToken() {
 function allowed(query: unknown, variables: any) {
   if (typeof query !== "string" || query.length > 5000) return false;
   if (!/\bmutation\b/.test(query)) return query.trim().startsWith("{"); // plain read query
+  if (query === CANCEL) return typeof variables?.id === "string" && variables.id.startsWith("gid://shopify/Order/");
   return (query === ADD || query === REMOVE) &&
     typeof variables?.id === "string" && variables.id.startsWith("gid://shopify/") &&
     Array.isArray(variables.tags) && variables.tags.every((t: unknown) => typeof t === "string" && t.length < 100);

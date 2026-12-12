@@ -382,7 +382,7 @@ function cartCard(o){
 function setCart(o, on){ if (o.tagTarget) changeTags(o, on ? [] : [cartTag(o)], on ? [cartTag(o)] : []); }
 
 function armCancel(o, btn){
-  if (btn.dataset.armed){ setTags(o, "cancelled"); return; }
+  if (btn.dataset.armed){ setTags(o, "cancelled").then(() => cancelInShopify(o)); return; }
   btn.dataset.armed = "1"; btn.textContent = "متأكد؟ اضغط تاني";
   setTimeout(() => { if (btn.isConnected){ delete btn.dataset.armed; btn.textContent = "❌ إلغاء"; } }, 4000);
 }
@@ -401,6 +401,14 @@ async function gql(tool, query, variables){
   return p && p.data ? p.data : p;
 }
 const ADD = "mutation($id: ID!, $tags: [String!]!){ tagsAdd(id: $id, tags: $tags){ userErrors{ message } } }";
+const CANCEL = "mutation($id: ID!){ orderCancel(orderId: $id, reason: CUSTOMER, restock: true, notifyCustomer: false, staffNote: \"Refused on COD confirmation (GG Orders)\"){ orderCancelUserErrors{ message } } }";
+/* Refused/cancelled by the customer: after the tag is saved, cancel the order itself in Shopify (restock, no customer email). */
+async function cancelInShopify(o){
+  if (!(o.tags || []).includes("COD-Cancelled") || !/^gid:\/\/shopify\/Order\//.test(o.id)) return; // tagging failed: error already shown
+  busy[o.id] = true; render(); flash(o, "بيلغي الأوردر على Shopify…");
+  try { await gql("graphql_mutation", CANCEL, {id: o.id}); busy[o.id] = false; render(); flash(o, "اتلغى على Shopify ✓ (والمنتجات رجعت المخزن)"); }
+  catch (e) { busy[o.id] = false; render(); flash(o, errText(e) + " — الأوردر متعلّم ملغي هنا بس ما اتلغاش على Shopify، الغيه من Shopify بإيدك.", true); }
+}
 const REMOVE = "mutation($id: ID!, $tags: [String!]!){ tagsRemove(id: $id, tags: $tags){ userErrors{ message } } }";
 
 async function changeTags(o, remove, add){
@@ -423,7 +431,7 @@ function setTags(o, key, date){
   const add = [];
   if (STATUSES[key].tag) add.push(STATUSES[key].tag);
   if (key === "postponed") add.push("Deliver-" + date);
-  changeTags(o, remove, add);
+  return changeTags(o, remove, add);
 }
 /* Marking paid is done by hand in Shopify admin, so tag here and open the order for the manual step. */
 async function markPaidOnline(o){
@@ -465,7 +473,7 @@ mcp = { async callTool(_server, _tool, args){
   if (r.status === 401){ localStorage.removeItem(PASS_KEY); throw { code:"bad_password" }; }
   if (r.status >= 500) throw { code:"server_unavailable", message:j.error, retryable:true };
   if (!r.ok) throw { code:"tool_error", message:j.error || String(r.status) };
-  if (j.data && Object.values(j.data).some(v => v && v.userErrors && v.userErrors.length)) throw { code:"tool_error", message: Object.values(j.data)[0].userErrors[0].message };
+  if (j.data && Object.values(j.data).some(v => v && (v.userErrors || v.orderCancelUserErrors || []).length)) { const v = Object.values(j.data)[0]; throw { code:"tool_error", message: (v.userErrors || v.orderCancelUserErrors)[0].message }; }
   return { payload: j };
 } };
 
