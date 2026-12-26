@@ -21,7 +21,8 @@ button[hidden]{display:none}button[disabled]{opacity:.5}
 button.main{background:var(--orange);color:var(--navy)}
 .actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .hint{color:#A3A3B5;font-size:.85rem}
-.savebar{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#1B1B2C;border:1px solid #2C2C40;border-radius:12px;padding:8px 12px}
+.savebar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;background:#1B1B2C;border:1px solid #2C2C40;border-radius:12px;padding:8px 12px}
+#done{flex:1 0 100%;font-size:.9rem}#done:empty{display:none}
 .savebar b{color:var(--orange);font-size:1.2rem;white-space:nowrap}
 @media screen and (max-width:700px){
   .form{padding:14px 12px}
@@ -32,6 +33,7 @@ button.main{background:var(--orange);color:var(--navy)}
   .row label:nth-of-type(1){grid-column:1/4}
   .row label:nth-of-type(4){grid-column:3/5}
   .row button{grid-row:1;grid-column:4;height:44px;padding:0}
+  .savebar{gap:6px 12px}.savebar>span:first-child{flex:1 0 100%}.savebar .actions{flex:1;flex-wrap:nowrap}.savebar .actions button{flex:1}
   .savebar{position:sticky;bottom:calc(68px + env(safe-area-inset-bottom,0px));z-index:10;box-shadow:0 -6px 18px #0008}
 }
 /* ---- invoice sheet ---- */
@@ -108,8 +110,7 @@ table.items{width:100%;border-collapse:collapse}
 برجاء فحص البضاعة عند الاستلام، ولا تُقبل أي شكوى بعد استلام الشحنة.
 البضاعة المباعة لا تُرد ولا تُستبدل إلا في حالة وجود عيب صناعة.</textarea>
   </fieldset>
-  <div class="savebar"><span>الصافي <b id="f-net"></b></span><span class="actions"><button type="button" class="main" id="save">⬇️ حفظ PDF</button><button type="button" id="share" hidden>📤 ابعت</button></span></div>
-  <div class="hint" id="done" role="status"></div>
+  <div class="savebar"><span>الصافي <b id="f-net"></b></span><span class="actions"><button type="button" class="main" id="save">⬇️ حفظ PDF</button><button type="button" id="share" hidden>📤 ابعت</button></span><div id="done" role="status"></div></div>
   <div class="actions">
     <button type="button" id="fresh">🆕 فاتورة جديدة</button>
   </div>
@@ -219,7 +220,7 @@ function render(){
   $("p-cust").hidden = !["c-name", "c-phone", "c-phone2", "c-addr"].some(id => $(id).value.trim());
   document.title = fileName(); // also the file name when printing with Ctrl+P
 }
-document.addEventListener("input", render);
+document.addEventListener("input", () => { $("done").textContent = ""; render(); }); // an edited invoice must not leave the old PDF link on screen
 document.addEventListener("change", render);
 $("add").onclick = () => { addRow(true); render(); };
 // The number changes only here or on page load: phones can fire "afterprint" before the PDF is saved.
@@ -246,7 +247,7 @@ async function makePdf(share){
       try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === "AbortError") return; } // closed by the user
     }
     const d = el("a"); d.href = doneUrl; d.download = file.name; document.body.append(d); d.click(); d.remove();
-    done.prepend("اتحفظت في التنزيلات (Downloads). ");
+    done.replaceChildren("نزلت في التنزيلات (Downloads) ✓ لو مالقيتهاش: ", a);
   } catch (e) { done.textContent = "ماقدرتش أجهّز الملف: " + e.message; }
   finally { btns.forEach(b => b.disabled = false); }
 }
