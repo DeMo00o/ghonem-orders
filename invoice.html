@@ -130,6 +130,7 @@ table.items{width:100%;border-collapse:collapse}
 </div>
 
 <script src="products.js"></script>
+<script src="api.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const r2 = n => Math.round(n * 100) / 100;
@@ -137,7 +138,7 @@ const money = n => r2(n).toLocaleString("en-US", {minimumFractionDigits:2, maxim
 const newNo = () => String(Math.floor(Math.random() * 1e7)).padStart(7, "0");
 let invNo = newNo();
 /* Wholesale price list (products.js). Picking a name fills its price; the price field stays editable. */
-const CATALOG = window.PRODUCTS || [];
+let CATALOG = window.PRODUCTS || []; // laptop: local products.js; elsewhere: loaded from the server below
 
 /* Pure money math, so it can be checked on its own. */
 function calc(lines, dType, dVal, paid){
@@ -213,6 +214,12 @@ window.onafterprint = () => { invNo = newNo(); render(); }; // the next invoice 
 $("c-date").valueAsDate = new Date();
 addRow();
 render();
+// price list from the protected server, so the product dropdown works on the phone and the web link too
+api({ action: "products_get" }).then(j => {
+  if (!j.products?.length) return;
+  CATALOG = j.products.map(p => ({ sku: p.sku, name: p.name, price: Number(p.price) }));
+  if (!lines().length){ $("rows").replaceChildren(); addRow(); } // only swap the empty starter row
+}).catch(() => {});
 
 // self-check of the money math
 const L = [{qty:2, price:480}, {qty:4, price:490}];

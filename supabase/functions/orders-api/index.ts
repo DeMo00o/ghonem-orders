@@ -74,6 +74,13 @@ async function expenses(b: any) {
   return r.ok ? json({ ok: true }) : json({ error: "db " + r.status }, 502);
 }
 
+/* Wholesale price list for invoice.html (public.wholesale_products). */
+async function productsGet() {
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/wholesale_products?select=sku,name,price&order=sort`, { headers: { apikey: key, Authorization: `Bearer ${key}` } });
+  return r.ok ? json({ products: await r.json() }) : json({ error: "db " + r.status }, 502);
+}
+
 /* Read-only Bosta delivery search. Only these filter keys pass through. */
 async function bostaSearch(p: any) {
   const key = Deno.env.get("BOSTA_API_KEY");
@@ -102,6 +109,7 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => ({}));
   if (body.action === "expenses_get" || body.action === "expenses_set") return expenses(body);
   if (body.action === "bosta_search") return bostaSearch(body.params);
+  if (body.action === "products_get") return productsGet();
   const { query, variables } = body;
   if (!allowed(query, variables)) return json({ error: "query not allowed" }, 400);
   try {
