@@ -37,4 +37,20 @@
   }
   addEventListener("hashchange", mark);
   mark();
+
+  /* A page left open on the phone keeps running old code after an update. On open and on coming back to it, compare with the
+     published copy and reload once; with an unsaved invoice on screen (dirty), ask instead. */
+  async function update(){
+    if (!location.protocol.startsWith("http")) return;
+    const r = await fetch(location.pathname, { method: "HEAD", cache: "no-store" }).catch(() => null), published = r && r.ok ? r.headers.get("last-modified") : null;
+    if (!published || Date.parse(published) <= Date.parse(document.lastModified) + 1000 || sessionStorage.getItem("tried") === published) return;
+    const go = async () => { sessionStorage.setItem("tried", published); await fetch(location.pathname, { cache: "reload" }).catch(() => {}); location.reload(); };
+    if (!(typeof dirty !== "undefined" && dirty)) return go();
+    if (document.getElementById("newer")) return;
+    const b = document.createElement("button"); b.id = "newer"; b.type = "button"; b.textContent = "في نسخة أحدث من الصفحة. احفظ الفاتورة وبعدها دوس هنا للتحديث";
+    b.style.cssText = "display:block;width:100%;border:0;border-radius:0;padding:12px;background:#F28E31;color:#12121F;font:700 15px Tahoma,sans-serif;cursor:pointer";
+    b.onclick = go; document.body.prepend(b);
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) update(); });
+  update();
 })();

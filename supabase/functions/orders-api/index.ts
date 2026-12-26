@@ -108,7 +108,8 @@ async function invoices(b: any) {
     const net = r2(sub - r2(Math.min(sub, v.d_type === "pct" ? sub * Math.min(v.d_val, 100) / 100 : v.d_val)));
     const row = { id: v.id, no: v.no, date: v.date, name: v.name.trim(), phone: v.phone.trim(), phone2: v.phone2.trim(), addr: v.addr.trim(),
       items: v.items.map((i: any) => ({ desc: i.desc, sku: i.sku, qty: i.qty, price: i.price })), d_type: v.d_type, d_val: v.d_val, cur: v.cur, terms: v.terms,
-      net, paid: r2(v.paid), draft: v.draft === true, updated_at: new Date().toISOString(), deleted_at: null };
+      net, paid: r2(v.paid), updated_at: new Date().toISOString(), deleted_at: null,
+      ...(typeof v.draft === "boolean" ? { draft: v.draft } : {}) }; // a page opened before drafts existed doesn't send it: keep what is saved
     const r = await db("on_conflict=id&select=net,paid", { method: "POST", prefer: "resolution=merge-duplicates,return=representation", body: JSON.stringify(row) });
     if (r.status === 409) return json({ error: "duplicate_no" }, 409); // another invoice already has this number
     return r.ok ? json({ invoice: (await r.json())[0] }) : json({ error: "db " + r.status }, 502);
