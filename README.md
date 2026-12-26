@@ -5,6 +5,7 @@
 - **الصفحات:** `index.html` الرئيسية والتحليلات · `orders.html` تأكيد/شكر/سلات · `invoice.html` فاتورة جملة · `report.html` تقرير الشهر وExcel · `links.html` الصفحة اللي بيفتحها QR الفاتورة.
 - **أسعار الجملة:** في Supabase ← Table Editor ← `wholesale_products` (عدّل السعر هناك ويتغير في الفاتورة على كل الأجهزة). `products.js` نسخة على اللاب بس للشغل من غير نت.
 - **مصاريف الشهر:** في جدول `monthly_expenses`.
+- **فواتير الجملة المحفوظة:** في جدول `wholesale_invoices`. الحذف من التطبيق بيخفيها بس: عشان ترجّعها امسح قيمة `deleted_at`.
 - **السيرفر:** Supabase project `ghonem-inbox` ← Edge Function `orders-api` (الكود في `supabase/functions/orders-api/index.ts`).
   - Secrets في Supabase: `APP_PASSWORD`, `SHOPIFY_CLIENT_ID`, `SHOPIFY_CLIENT_SECRET`، و`BOSTA_API_KEY` (لما تتوصل بوسطة).
   - Shopify app: dev.shopify.com ← Ghonem Orders. الصلاحيات: read/write_orders, read/write_customers, read_products, read_reports.

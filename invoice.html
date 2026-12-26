@@ -23,6 +23,17 @@ button.main{background:var(--orange);color:var(--navy)}
 .hint{color:#A3A3B5;font-size:.85rem}
 .savebar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;background:#1B1B2C;border:1px solid #2C2C40;border-radius:12px;padding:8px 12px}
 #done{flex:1 0 100%;font-size:.9rem}#done:empty{display:none}
+#rec{flex:1 0 100%;font-size:.9rem;color:#A3A3B5}#rec:empty{display:none}#rec.bad{color:#F29A8E}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:#1B1B2C;border:1px solid #2C2C40;border-radius:12px;padding:4px}
+.seg button{background:transparent;color:#A3A3B5}.seg button[aria-pressed="true"]{background:var(--orange);color:var(--navy)}
+/* saved list replaces the form and the preview */
+#saved{display:none;gap:10px}
+@media screen{body.list #saved{display:grid}body.list .form>:is(fieldset,.savebar,.actions),body.list .sheet{display:none}}
+.owed{background:#1B1B2C;border:1px solid var(--orange);border-radius:14px;padding:14px}.owed b{display:block;font-size:1.6rem;color:var(--orange)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chips button{border-radius:999px;background:#1B1B2C;border:1px solid #2C2C40}.chips button[aria-pressed="true"]{background:#F5F2EE;color:var(--navy)}
+.inv{background:#1B1B2C;border:1px solid #2C2C40;border-inline-start:5px solid #7FD3A0;border-radius:12px;padding:12px;display:grid;gap:8px}.inv.owes{border-inline-start-color:var(--orange)}
+.inv .r{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.inv .nm{font-weight:700;overflow-wrap:anywhere}.inv .due{font-weight:700;color:var(--orange);white-space:nowrap}.inv .due.ok{color:#7FD3A0}
+.inv .m{color:#A3A3B5;font-size:.88rem}.inv .bad{color:#F29A8E}.inv .actions{flex-wrap:nowrap}.inv .actions button{flex:1 1 auto;padding:9px 6px}.pay{display:flex;gap:6px}.pay input{flex:1}
 .savebar b{color:var(--orange);font-size:1.2rem;white-space:nowrap}
 @media screen and (max-width:700px){
   .form{padding:14px 12px}
@@ -83,6 +94,8 @@ table.items{width:100%;border-collapse:collapse}
 
 <div class="form">
   <h1><img src="mark.png" alt="">فاتورة جملة <small class="wide-only" style="font-size:.8rem;font-weight:400;margin-inline-start:auto"><a href="index.html">↩ الرئيسية</a></small></h1>
+  <div class="seg" role="group" aria-label="القسم"><button type="button" id="t-new" aria-pressed="true">🧾 الفاتورة</button><button type="button" id="t-saved" aria-pressed="false">📋 المحفوظة</button></div>
+  <section id="saved" aria-live="polite"></section>
   <fieldset><legend>العميل</legend>
     <div class="grid">
       <label class="full">الاسم (اختياري)<input id="c-name" placeholder="كنوز"></label>
@@ -101,7 +114,8 @@ table.items{width:100%;border-collapse:collapse}
       <label>الخصم<input id="d-val" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
       <label>العميل دفع<input id="paid" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
       <label>العملة<select id="cur"><option>ج.م</option><option>ر.س</option></select></label>
-      <label class="full">التاريخ<input id="c-date" type="date"></label>
+      <label>التاريخ<input id="c-date" type="date"></label>
+      <label>رقم الفاتورة<input id="c-no" inputmode="numeric" maxlength="12"></label>
     </div>
   </fieldset>
   <fieldset><legend>الشروط (سطر لكل شرط)</legend>
@@ -110,7 +124,7 @@ table.items{width:100%;border-collapse:collapse}
 برجاء فحص البضاعة عند الاستلام، ولا تُقبل أي شكوى بعد استلام الشحنة.
 البضاعة المباعة لا تُرد ولا تُستبدل إلا في حالة وجود عيب صناعة.</textarea>
   </fieldset>
-  <div class="savebar"><span>الصافي <b id="f-net"></b></span><span class="actions"><button type="button" class="main" id="save">⬇️ حفظ PDF</button><button type="button" id="share" hidden>📤 ابعت</button></span><div id="done" role="status"></div></div>
+  <div class="savebar"><span>الصافي <b id="f-net"></b></span><span class="actions"><button type="button" class="main" id="save">⬇️ حفظ PDF</button><button type="button" id="share" hidden>📤 ابعت</button></span><div id="done" role="status"></div><div id="rec" role="status"></div></div>
   <div class="actions">
     <button type="button" id="fresh">🆕 فاتورة جديدة</button>
   </div>
@@ -152,7 +166,9 @@ const $ = id => document.getElementById(id);
 const r2 = n => Math.round(n * 100) / 100;
 const money = n => r2(n).toLocaleString("en-US", {minimumFractionDigits:2, maximumFractionDigits:2}) + " " + $("cur").value;
 const newNo = () => String(Math.floor(Math.random() * 1e7)).padStart(7, "0");
-let invNo = newNo();
+const newId = () => crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
+let invId = newId(), dirty = false; // dirty = typed something that isn't in the saved list yet
+$("c-no").value = newNo();
 /* Wholesale price list (products.js). Picking a name fills its price; the price field stays editable. */
 let CATALOG = window.PRODUCTS || []; // laptop: local products.js; elsewhere: loaded from the server below
 
@@ -192,7 +208,7 @@ function lines(){
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
 function render(){
-  $("p-no").textContent = invNo;
+  $("p-no").textContent = $("c-no").value;
   $("p-name").textContent = $("c-name").value;
   $("p-phones").textContent = [$("c-phone").value, $("c-phone2").value].filter(Boolean).join(" · ");
   $("p-addr").textContent = $("c-addr").value;
@@ -220,22 +236,25 @@ function render(){
   $("p-cust").hidden = !["c-name", "c-phone", "c-phone2", "c-addr"].some(id => $(id).value.trim());
   document.title = fileName(); // also the file name when printing with Ctrl+P
 }
-document.addEventListener("input", () => { $("done").textContent = ""; render(); }); // an edited invoice must not leave the old PDF link on screen
+document.addEventListener("input", e => { if (e.target.closest("#saved")) return; dirty = true; $("done").textContent = $("rec").textContent = ""; render(); }); // an edited invoice must not leave the old PDF link on screen
 document.addEventListener("change", render);
 $("add").onclick = () => { addRow(true); render(); };
 // The number changes only here or on page load: phones can fire "afterprint" before the PDF is saved.
+const mayLeave = () => !(dirty && lines().length) || confirm("الفاتورة اللي مفتوحة لسه ماتحفظتش. تسيبها؟");
 $("fresh").onclick = () => {
-  if (lines().length && !confirm("تبدأ فاتورة جديدة؟ البيانات الحالية هتتمسح.")) return;
+  if (!mayLeave()) return;
   ["c-name", "c-phone", "c-phone2", "c-addr", "d-val", "paid"].forEach(id => { $(id).value = ""; });
-  $("rows").replaceChildren(); addRow(); invNo = newNo(); render(); scrollTo(0, 0);
+  $("rows").replaceChildren(); addRow(); invId = newId(); $("c-no").value = newNo(); $("c-date").value = cairoDay(Date.now()); dirty = false; $("done").textContent = $("rec").textContent = ""; render(); scrollTo(0, 0);
 };
-const fileName = () => ["فاتورة", invNo, $("c-name").value.trim().replace(/[\\/:*?"<>|]/g, " ")].filter(Boolean).join(" ");
+const fileName = () => ["فاتورة", $("c-no").value, $("c-name").value.trim().replace(/[\\/:*?"<>|]/g, " ")].filter(Boolean).join(" ");
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 let doneUrl = "";
 async function makePdf(share){
   const done = $("done"), btns = [$("save"), $("share")];
   if (!lines().length){ done.textContent = "اختار منتج واحد على الأقل."; return; }
+  if (!/^\d{1,12}$/.test($("c-no").value)){ done.textContent = "رقم الفاتورة لازم يكون أرقام بس."; return; }
   btns.forEach(b => b.disabled = true); done.textContent = "بيجهّز الفاتورة…"; render();
+  record(); // alongside the PDF: waiting for the server first could make the phone refuse the share sheet
   try {
     const file = new File([await invoicePdf()], fileName() + ".pdf", { type: "application/pdf" });
     URL.revokeObjectURL(doneUrl); doneUrl = URL.createObjectURL(file);
@@ -251,10 +270,71 @@ async function makePdf(share){
   } catch (e) { done.textContent = "ماقدرتش أجهّز الملف: " + e.message; }
   finally { btns.forEach(b => b.disabled = false); }
 }
+
+/* ---------- saved invoices ---------- */
+const fail = e => e.message === "duplicate_no" ? "الرقم ده موجود على فاتورة تانية. غيّر رقم الفاتورة ودوس حفظ تاني." : e.message === "amount_over_due" ? "المبلغ أكبر من المتبقي." : apiErrorText(e);
+async function record(){
+  const rec = $("rec"), id = invId; rec.className = ""; rec.textContent = "بيسجّلها في الفواتير…";
+  const val = k => $(k).value.trim(), pos = k => Math.max(0, Number($(k).value) || 0);
+  try {
+    const { invoice: v } = await api({ action: "invoice_save", invoice: { id, no: val("c-no"), date: $("c-date").value || null, name: val("c-name"), phone: val("c-phone"), phone2: val("c-phone2"), addr: val("c-addr"), items: lines(), d_type: $("d-type").value, d_val: r2(pos("d-val")), paid: r2(pos("paid")), cur: $("cur").value, terms: $("terms").value } });
+    if (id !== invId) return; // moved on to another invoice
+    dirty = false; const due = r2(v.net - v.paid);
+    rec.textContent = "اتسجلت في الفواتير المحفوظة ✓" + (due > 0 ? " المتبقي " + money(due) + (val("c-name") ? "" : ". اكتب الاسم عشان تعرف الفلوس على مين.") : "");
+  } catch (e) { rec.className = "bad"; rec.textContent = "ماتسجلتش في الفواتير المحفوظة: " + fail(e); }
+}
+const dueOf = v => Math.max(0, r2(v.net - v.paid)), cash = (n, cur) => r2(n).toLocaleString("en-US", { maximumFractionDigits: 2 }) + " " + cur;
+const totalDue = list => { const by = {}; list.forEach(v => { by[v.cur] = (by[v.cur] || 0) + dueOf(v); }); return Object.entries(by).filter(([, n]) => n > 0).map(([c, n]) => cash(n, c)).join(" + ") || cash(0, "ج.م"); };
+let saved = [], filter = "owes";
+async function showSaved(){
+  document.body.classList.add("list"); $("t-new").setAttribute("aria-pressed", "false"); $("t-saved").setAttribute("aria-pressed", "true"); scrollTo(0, 0);
+  $("saved").replaceChildren(el("div", "hint", "بيحمّل الفواتير…"));
+  try { saved = (await api({ action: "invoices_list" })).invoices; drawSaved(); }
+  catch (e) { $("saved").replaceChildren(el("div", "hint", "الفواتير ماحمّلتش: " + fail(e))); }
+}
+function showForm(){ document.body.classList.remove("list"); $("t-new").setAttribute("aria-pressed", "true"); $("t-saved").setAttribute("aria-pressed", "false"); }
+function drawSaved(){
+  const owes = saved.filter(v => dueOf(v) > 0), sets = { owes, paid: saved.filter(v => !dueOf(v)), all: saved };
+  const top = el("div", "owed", "ليك عند عملاء الجملة"); top.append(el("b", null, totalDue(owes)), el("span", "m", owes.length ? `من ${owes.length} فاتورة` : "مفيش فواتير عليها فلوس"));
+  const chips = el("div", "chips"); chips.append(...Object.entries({ owes: "عليها فلوس", paid: "خلص حسابها", all: "الكل" }).map(([k, t]) => { const b = el("button", null, `${t} (${sets[k].length})`); b.type = "button"; b.setAttribute("aria-pressed", String(filter === k)); b.onclick = () => { filter = k; drawSaved(); }; return b; }));
+  $("saved").replaceChildren(top, chips, ...sets[filter].map(invCard));
+  if (!sets[filter].length) $("saved").append(el("div", "hint", saved.length ? "مفيش فواتير هنا." : "لسه مفيش فواتير محفوظة. أي فاتورة تحفظها أو تبعتها هتظهر هنا."));
+}
+function invCard(v){
+  const due = dueOf(v), c = el("div", "inv" + (due ? " owes" : "")), r1 = el("div", "r"), acts = el("div", "actions"), msg = el("div", "m bad");
+  r1.append(el("span", "nm", v.name || v.phone || "من غير اسم"), el("span", "due" + (due ? "" : " ok"), due ? "باقي " + cash(due, v.cur) : "خلص الحساب ✓"));
+  const day = v.date ? v.date.split("-").reverse().map(Number).join("/") : "من غير تاريخ", age = v.date ? Math.floor((Date.now() - new Date(v.date)) / 864e5) : 0;
+  c.append(r1, el("div", "m", `رقم ${v.no} · ${day}${due && age > 0 ? ` · من ${age} يوم` : ""}`), el("div", "m", `الإجمالي ${cash(v.net, v.cur)} · المدفوع ${cash(v.paid, v.cur)}`), acts, msg);
+  const btn = (t, f, cls) => { const b = el("button", cls, t); b.type = "button"; b.onclick = () => f(b); acts.append(b); };
+  const run = async (b, body, then) => { b.disabled = true; msg.textContent = ""; try { then(await api(body)); drawSaved(); } catch (e) { msg.textContent = fail(e); b.disabled = false; } };
+  if (due) btn("💵 سجّل دفعة", b => {
+    const p = el("div", "pay"), i = el("input"), ok = el("button", "main", "تأكيد"); b.hidden = true; ok.type = "button";
+    i.type = "number"; i.min = "0"; i.step = "0.01"; i.inputMode = "decimal"; i.value = due; i.setAttribute("aria-label", "مبلغ الدفعة");
+    ok.onclick = () => run(ok, { action: "invoice_pay", id: v.id, amount: r2(Number(i.value) || 0) }, j => { Object.assign(v, j.invoice); if (v.id === invId) $("paid").value = v.paid; });
+    p.append(i, ok); c.insertBefore(p, acts); i.focus(); i.select();
+  }, "main");
+  btn("📄 افتح", () => openInvoice(v));
+  btn("🗑️ حذف", b => { if (confirm(`تحذف فاتورة ${v.no}؟`)) run(b, { action: "invoice_delete", id: v.id }, () => { saved = saved.filter(x => x !== v); }); });
+  return c;
+}
+function openInvoice(v){
+  if (!mayLeave()) return;
+  invId = v.id;
+  for (const [id, x] of Object.entries({ "c-no": v.no, "c-name": v.name, "c-phone": v.phone, "c-phone2": v.phone2, "c-addr": v.addr, "c-date": v.date || "", "d-type": v.d_type, "d-val": v.d_val || "", paid: v.paid || "", cur: v.cur, terms: v.terms })) $(id).value = x;
+  $("rows").replaceChildren();
+  for (const i of v.items){
+    addRow(); const r = $("rows").lastChild, f = k => r.querySelector(`[data-k=${k}]`);
+    if (f("desc").tagName === "SELECT" && !CATALOG.some(p => p.name === i.desc)){ f("desc").value = "__other"; f("desc").dispatchEvent(new Event("change")); }
+    for (const k of ["desc", "sku", "qty", "price"]) f(k).value = i[k]; // the prices agreed on that invoice, not today's list
+  }
+  dirty = false; $("done").textContent = $("rec").textContent = ""; render(); showForm(); scrollTo(0, 0);
+}
+$("t-new").onclick = showForm;
+$("t-saved").onclick = showSaved;
 $("save").onclick = () => makePdf(false);
 $("share").onclick = () => makePdf(true);
 $("share").hidden = !navigator.canShare?.({ files: [new File(["x"], "x.pdf", { type: "application/pdf" })] });
-$("c-date").valueAsDate = new Date();
+$("c-date").value = cairoDay(Date.now());
 addRow();
 render();
 // price list from the protected server, so the product dropdown works on the phone and the web link too
@@ -263,6 +343,8 @@ api({ action: "products_get" }).then(j => {
   CATALOG = j.products.map(p => ({ sku: p.sku, name: p.name, price: Number(p.price) }));
   if (!lines().length){ $("rows").replaceChildren(); addRow(); } // only swap the empty starter row
 }).catch(() => {});
+
+if (location.hash === "#saved") showSaved(); // link from the home page
 
 // self-check of the money math
 const L = [{qty:2, price:480}, {qty:4, price:490}];

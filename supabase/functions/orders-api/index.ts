@@ -81,6 +81,57 @@ async function productsGet() {
   return r.ok ? json({ products: await r.json() }) : json({ error: "db " + r.status }, 502);
 }
 
+/* Saved wholesale invoices (public.wholesale_invoices): list, save, add a payment, hide. */
+async function invoices(b: any) {
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const db = (query: string, init: any = {}) => fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/wholesale_invoices?${query}`, {
+    ...init, headers: { apikey: key, Authorization: `Bearer ${key}`, "content-type": "application/json", Prefer: init.prefer ?? "return=representation" } });
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const str = (s: unknown, max: number) => typeof s === "string" && s.length <= max;
+  const num = (n: unknown, max: number) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= max;
+  const COLS = "id,no,date,name,phone,phone2,addr,items,d_type,d_val,cur,terms,net,paid";
+
+  if (b.action === "invoices_list") { // shortcut: newest 1000, add paging when there are more
+    const r = await db(`select=${COLS}&deleted_at=is.null&order=date.desc.nullslast,created_at.desc&limit=1000`);
+    return r.ok ? json({ invoices: await r.json() }) : json({ error: "db " + r.status }, 502);
+  }
+
+  if (b.action === "invoice_save") {
+    const v = b.invoice ?? {};
+    const ok = UUID.test(v.id) && /^\d{1,12}$/.test(v.no) && (v.date === null || /^\d{4}-\d{2}-\d{2}$/.test(v.date)) &&
+      str(v.name, 200) && str(v.phone, 40) && str(v.phone2, 40) && str(v.addr, 300) && str(v.terms, 4000) && str(v.cur, 10) &&
+      (v.d_type === "pct" || v.d_type === "amt") && num(v.d_val, 1e9) && num(v.paid, 1e9) &&
+      Array.isArray(v.items) && v.items.length > 0 && v.items.length <= 200 && v.items.every((i: any) => str(i?.desc, 200) && str(i?.sku, 60) && num(i?.qty, 1e6) && num(i?.price, 1e7));
+    if (!ok) return json({ error: "bad invoice" }, 400);
+    // same math as calc() in invoice.html, so the saved balance never depends on what the browser sent
+    const sub = r2(v.items.reduce((s: number, i: any) => s + r2(i.qty * i.price), 0));
+    const net = r2(sub - r2(Math.min(sub, v.d_type === "pct" ? sub * Math.min(v.d_val, 100) / 100 : v.d_val)));
+    const row = { id: v.id, no: v.no, date: v.date, name: v.name.trim(), phone: v.phone.trim(), phone2: v.phone2.trim(), addr: v.addr.trim(),
+      items: v.items.map((i: any) => ({ desc: i.desc, sku: i.sku, qty: i.qty, price: i.price })), d_type: v.d_type, d_val: v.d_val, cur: v.cur, terms: v.terms,
+      net, paid: r2(v.paid), updated_at: new Date().toISOString(), deleted_at: null };
+    const r = await db("on_conflict=id&select=net,paid", { method: "POST", prefer: "resolution=merge-duplicates,return=representation", body: JSON.stringify(row) });
+    if (r.status === 409) return json({ error: "duplicate_no" }, 409); // another invoice already has this number
+    return r.ok ? json({ invoice: (await r.json())[0] }) : json({ error: "db " + r.status }, 502);
+  }
+
+  if (!UUID.test(b.id)) return json({ error: "bad id" }, 400);
+  if (b.action === "invoice_delete") {
+    const r = await db(`id=eq.${b.id}&select=id`, { method: "PATCH", body: JSON.stringify({ deleted_at: new Date().toISOString() }) });
+    return r.ok ? json({ ok: true }) : json({ error: "db " + r.status }, 502);
+  }
+  // invoice_pay: add to what was already paid
+  if (!num(b.amount, 1e9) || b.amount <= 0) return json({ error: "bad amount" }, 400);
+  const got = await db(`id=eq.${b.id}&deleted_at=is.null&select=net,paid`);
+  const [old] = got.ok ? await got.json() : [];
+  if (!old) return json({ error: "invoice not found" }, 404);
+  if (r2(old.paid + b.amount) > old.net) return json({ error: "amount_over_due" }, 400);
+  // only if nobody changed it meanwhile, so two taps can't count one payment twice
+  const r = await db(`id=eq.${b.id}&paid=eq.${old.paid}&select=net,paid`, { method: "PATCH", body: JSON.stringify({ paid: r2(old.paid + b.amount), updated_at: new Date().toISOString() }) });
+  const [now] = r.ok ? await r.json() : [];
+  return now ? json({ invoice: now }) : json({ error: "changed meanwhile, reload" }, 409);
+}
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 /* Read-only list of Bosta shipments. Only these filter keys pass through, and only the fields the report uses come back.
    data.deliveries and the field names are from Bosta's own WooCommerce plugin; pageNumber/pageLimit are from their PHP SDK. */
 async function bostaSearch(p: any) {
@@ -121,6 +172,7 @@ Deno.serve(async (req) => {
   if (body.action === "expenses_get" || body.action === "expenses_set") return expenses(body);
   if (body.action === "bosta_search") return bostaSearch(body.params);
   if (body.action === "products_get") return productsGet();
+  if (["invoices_list", "invoice_save", "invoice_pay", "invoice_delete"].includes(body.action)) return invoices(body);
   const { query, variables } = body;
   if (!allowed(query, variables)) return json({ error: "query not allowed" }, 400);
   try {
