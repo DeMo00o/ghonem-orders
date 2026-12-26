@@ -1,6 +1,7 @@
 /* Minimal .xlsx writer (stored zip + SpreadsheetML), no dependencies.
    makeXlsx([{name, rows: [[cell, ...], ...], widths?: [chars...], rtl?: true}]) -> Blob
-   Cells: string | number | {v, bold?: true, fill?: true} | {f: "SUM(A1:A3)", bold?} | null.
+   Cells: string | number (shown as 1,234.00) | {v, int?, bold?, fill?} | {f: "SUM(A1:A3)", v: cached result, bold?, fill?} | null.
+   Give formulas their result in v: phone previews show v and never calculate.
    Row 1 of every sheet is styled as a header. */
 (function(){
   const enc = new TextEncoder();
@@ -13,11 +14,11 @@
       const name = enc.encode(f.name), crc = crc32(f.data), size = f.data.length;
       const lh = new DataView(new ArrayBuffer(30));
       lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); // UTF-8 names
-      lh.setUint32(14, crc, true); lh.setUint32(18, size, true); lh.setUint32(22, size, true); lh.setUint16(26, name.length, true);
+      lh.setUint16(12, 0x21, true); lh.setUint32(14, crc, true); lh.setUint32(18, size, true); lh.setUint32(22, size, true); lh.setUint16(26, name.length, true);
       parts.push(new Uint8Array(lh.buffer), name, f.data);
       const ch = new DataView(new ArrayBuffer(46));
       ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true);
-      ch.setUint32(16, crc, true); ch.setUint32(20, size, true); ch.setUint32(24, size, true); ch.setUint16(28, name.length, true); ch.setUint32(42, off, true);
+      ch.setUint16(14, 0x21, true); ch.setUint32(16, crc, true); ch.setUint32(20, size, true); ch.setUint32(24, size, true); ch.setUint16(28, name.length, true); ch.setUint32(42, off, true);
       central.push(new Uint8Array(ch.buffer), name);
       off += 30 + name.length + size;
     }
@@ -37,8 +38,8 @@
       if (c == null || c === "") return "";
       const ref = col(ci) + (ri + 1), o = typeof c === "object" ? c : { v: c };
       const isNum = o.f != null || typeof o.v === "number";
-      const st = ri === 0 ? 1 : isNum ? (o.fill ? 5 : o.bold ? 4 : 3) : (o.bold ? 2 : 0);
-      if (o.f != null) return `<c r="${ref}" s="${st}"><f>${esc(o.f)}</f></c>`;
+      const st = ri === 0 ? 1 : isNum && o.int ? 0 : isNum ? (o.fill ? 5 : o.bold ? 4 : 3) : (o.bold ? 2 : 0);
+      if (o.f != null) return `<c r="${ref}" s="${st}"><f>${esc(o.f)}</f>${o.v == null ? "" : `<v>${o.v}</v>`}</c>`;
       if (typeof o.v === "number") return `<c r="${ref}" s="${st}"><v>${o.v}</v></c>`;
       return `<c r="${ref}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${esc(o.v)}</t></is></c>`;
     }).join("") + `</row>`).join("");
@@ -58,5 +59,4 @@
     ];
     return new Blob([zip(files.map(([name, xml]) => ({ name, data: enc.encode(xml) })))], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   };
-  window._xlsxTest = { crc32, col };
 })();

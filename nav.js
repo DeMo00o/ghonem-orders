@@ -1,4 +1,4 @@
-/* Phone-only bottom tab bar, shared by index.html, orders.html and invoice.html. Hidden on wide screens and when printing. */
+/* Phone-only bottom tab bar, shared by index, orders, invoice and report. Hidden on wide screens and when printing. */
 (function(){
   const TABS = [
     ["index.html", "🏠", "الرئيسية"],
@@ -6,6 +6,7 @@
     ["orders.html#thanks", "⭐", "شكر"],
     ["orders.html#cart", "🛒", "السلات"],
     ["invoice.html", "🧾", "فاتورة"],
+    ["report.html", "📊", "التقرير"],
   ];
   const css = document.createElement("style");
   css.textContent = `
@@ -13,7 +14,7 @@
 @media screen and (max-width:700px){
   .wide-only{display:none!important}
   body{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
-  .tabbar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;inset:auto 0 0 0;z-index:20;background:#1B1B2C;border-top:1px solid #2C2C40;padding-bottom:env(safe-area-inset-bottom,0px);font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif;direction:rtl}
+  .tabbar{display:grid;grid-template-columns:repeat(6,1fr);position:fixed;inset:auto 0 0 0;z-index:20;background:#1B1B2C;border-top:1px solid #2C2C40;padding-bottom:env(safe-area-inset-bottom,0px);font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif;direction:rtl}
   .tabbar a{display:grid;justify-items:center;align-content:center;gap:1px;min-height:60px;color:#A3A3B5;text-decoration:none;font-size:12px;font-weight:500;border-top:3px solid transparent}
   .tabbar a span{font-size:20px;line-height:1.25}
   .tabbar a[aria-current]{color:#F28E31;font-weight:700;border-top-color:#F28E31}
