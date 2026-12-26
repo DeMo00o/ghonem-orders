@@ -150,7 +150,7 @@ async function load(){
     todo.append(row(undecided.length, "أوردر كاش لسه ماتأكدش", "orders.html"), row(late.length, "منهم عدّى عليه أكتر من 24 ساعة", "orders.html"));
   } else todo.append(h("div", "muted", apiErrorText(open.reason)));
   if (bills.status === "fulfilled"){
-    const owes = bills.value.invoices.filter(v => v.net > v.paid), by = {};
+    const owes = bills.value.invoices.filter(v => !v.draft && v.net > v.paid), by = {};
     owes.forEach(v => { by[v.cur] = (by[v.cur] || 0) + v.net - v.paid; });
     const d = h("div", "todo"), a = h("a", "btn", "افتح"); a.href = "invoice.html#saved";
     d.append(h("span", "n", fmtInt(owes.length)), h("span", null, "فاتورة جملة عليها فلوس" + (owes.length ? ": " + Object.entries(by).map(([c, n]) => fmtInt(Math.round(n)) + " " + c).join(" + ") : "")), a); todo.append(d);

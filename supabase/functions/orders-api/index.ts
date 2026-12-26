@@ -81,7 +81,7 @@ async function productsGet() {
   return r.ok ? json({ products: await r.json() }) : json({ error: "db " + r.status }, 502);
 }
 
-/* Saved wholesale invoices (public.wholesale_invoices): list, save, add a payment, hide. */
+/* Saved wholesale invoices (public.wholesale_invoices): list, save, approve a draft, add a payment, hide. */
 async function invoices(b: any) {
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const db = (query: string, init: any = {}) => fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/wholesale_invoices?${query}`, {
@@ -89,7 +89,7 @@ async function invoices(b: any) {
   const r2 = (n: number) => Math.round(n * 100) / 100;
   const str = (s: unknown, max: number) => typeof s === "string" && s.length <= max;
   const num = (n: unknown, max: number) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= max;
-  const COLS = "id,no,date,name,phone,phone2,addr,items,d_type,d_val,cur,terms,net,paid";
+  const COLS = "id,no,date,name,phone,phone2,addr,items,d_type,d_val,cur,terms,net,paid,draft";
 
   if (b.action === "invoices_list") { // shortcut: newest 1000, add paging when there are more
     const r = await db(`select=${COLS}&deleted_at=is.null&order=date.desc.nullslast,created_at.desc&limit=1000`);
@@ -108,7 +108,7 @@ async function invoices(b: any) {
     const net = r2(sub - r2(Math.min(sub, v.d_type === "pct" ? sub * Math.min(v.d_val, 100) / 100 : v.d_val)));
     const row = { id: v.id, no: v.no, date: v.date, name: v.name.trim(), phone: v.phone.trim(), phone2: v.phone2.trim(), addr: v.addr.trim(),
       items: v.items.map((i: any) => ({ desc: i.desc, sku: i.sku, qty: i.qty, price: i.price })), d_type: v.d_type, d_val: v.d_val, cur: v.cur, terms: v.terms,
-      net, paid: r2(v.paid), updated_at: new Date().toISOString(), deleted_at: null };
+      net, paid: r2(v.paid), draft: v.draft === true, updated_at: new Date().toISOString(), deleted_at: null };
     const r = await db("on_conflict=id&select=net,paid", { method: "POST", prefer: "resolution=merge-duplicates,return=representation", body: JSON.stringify(row) });
     if (r.status === 409) return json({ error: "duplicate_no" }, 409); // another invoice already has this number
     return r.ok ? json({ invoice: (await r.json())[0] }) : json({ error: "db " + r.status }, 502);
@@ -118,6 +118,11 @@ async function invoices(b: any) {
   if (b.action === "invoice_delete") {
     const r = await db(`id=eq.${b.id}&select=id`, { method: "PATCH", body: JSON.stringify({ deleted_at: new Date().toISOString() }) });
     return r.ok ? json({ ok: true }) : json({ error: "db " + r.status }, 502);
+  }
+  if (b.action === "invoice_approve") {
+    const r = await db(`id=eq.${b.id}&select=draft`, { method: "PATCH", body: JSON.stringify({ draft: false, updated_at: new Date().toISOString() }) });
+    const [now] = r.ok ? await r.json() : [];
+    return now ? json({ invoice: now }) : json({ error: "invoice not found" }, 404);
   }
   // invoice_pay: add to what was already paid
   if (!num(b.amount, 1e9) || b.amount <= 0) return json({ error: "bad amount" }, 400);
@@ -172,7 +177,7 @@ Deno.serve(async (req) => {
   if (body.action === "expenses_get" || body.action === "expenses_set") return expenses(body);
   if (body.action === "bosta_search") return bostaSearch(body.params);
   if (body.action === "products_get") return productsGet();
-  if (["invoices_list", "invoice_save", "invoice_pay", "invoice_delete"].includes(body.action)) return invoices(body);
+  if (["invoices_list", "invoice_save", "invoice_approve", "invoice_pay", "invoice_delete"].includes(body.action)) return invoices(body);
   const { query, variables } = body;
   if (!allowed(query, variables)) return json({ error: "query not allowed" }, 400);
   try {

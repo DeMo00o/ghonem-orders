@@ -31,7 +31,7 @@ button.main{background:var(--orange);color:var(--navy)}
 @media screen{body.list #saved{display:grid}body.list .form>:is(fieldset,.savebar,.actions),body.list .sheet{display:none}}
 .owed{background:#1B1B2C;border:1px solid var(--orange);border-radius:14px;padding:14px}.owed b{display:block;font-size:1.6rem;color:var(--orange)}
 .chips{display:flex;gap:6px;flex-wrap:wrap}.chips button{border-radius:999px;background:#1B1B2C;border:1px solid #2C2C40}.chips button[aria-pressed="true"]{background:#F5F2EE;color:var(--navy)}
-.inv{background:#1B1B2C;border:1px solid #2C2C40;border-inline-start:5px solid #7FD3A0;border-radius:12px;padding:12px;display:grid;gap:8px}.inv.owes{border-inline-start-color:var(--orange)}
+.inv{background:#1B1B2C;border:1px solid #2C2C40;border-inline-start:5px solid #7FD3A0;border-radius:12px;padding:12px;display:grid;gap:8px}.inv.owes{border-inline-start-color:var(--orange)}.inv.draft{border-inline-start-color:#6b6b7b}
 .inv .r{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.inv .nm{font-weight:700;overflow-wrap:anywhere}.inv .due{font-weight:700;color:var(--orange);white-space:nowrap}.inv .due.ok{color:#7FD3A0}
 .inv .m{color:#A3A3B5;font-size:.88rem}.inv .bad{color:#F29A8E}.inv .actions{flex-wrap:nowrap}.inv .actions button{flex:1 1 auto;padding:9px 6px}.pay{display:flex;gap:6px}.pay input{flex:1}
 .savebar b{color:var(--orange);font-size:1.2rem;white-space:nowrap}
@@ -64,7 +64,7 @@ button.main{background:var(--orange);color:var(--navy)}
 .card .big{font-size:15px;font-weight:700;color:var(--navy)}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:1mm 5mm}.kv span:nth-child(odd){color:var(--muted)}
 .pill{display:inline-block;padding:0 3mm;border-radius:10mm;font-size:11px;font-weight:700}
-.pill.paid{background:#e3f4ea;color:#1f7a47}.pill.part{background:#fdf1e2;color:#b5620f}.pill.unpaid{background:#fbe6e4;color:#b23b2e}
+.pill.paid{background:#e3f4ea;color:#1f7a47}.pill.part{background:#fdf1e2;color:#b5620f}.pill.unpaid{background:#fbe6e4;color:#b23b2e}.pill.draft{background:#e4e4ec;color:#4a4a5e}
 table.items{width:100%;border-collapse:collapse}
 .items tr{break-inside:avoid}
 .items th{background:var(--navy);color:#fff;font-weight:500;padding:2mm 3mm;text-align:right;font-size:12px}
@@ -112,8 +112,9 @@ table.items{width:100%;border-collapse:collapse}
     <div class="grid">
       <label>نوع الخصم<select id="d-type"><option value="pct">نسبة %</option><option value="amt">مبلغ</option></select></label>
       <label>الخصم<input id="d-val" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
+      <label>حالة الدفع<select id="status"><option value="draft">مسودة</option><option value="unpaid">آجل</option><option value="part">مدفوع جزئياً</option><option value="paid">مدفوع بالكامل</option></select></label>
       <label>العميل دفع<input id="paid" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
-      <label>العملة<select id="cur"><option>ج.م</option><option>ر.س</option></select></label>
+      <label class="full">العملة<select id="cur"><option>ج.م</option><option>ر.س</option></select></label>
       <label>التاريخ<input id="c-date" type="date"></label>
       <label>رقم الفاتورة<input id="c-no" inputmode="numeric" maxlength="12"></label>
     </div>
@@ -140,7 +141,7 @@ table.items{width:100%;border-collapse:collapse}
     <div class="title"><h2>فاتورة مبيعات</h2><div class="no">رقم الفاتورة <b id="p-no"></b></div></div>
     <div class="cards">
       <div class="card" id="p-cust"><h3>فاتورة إلى</h3><div class="big" id="p-name"></div><div id="p-phones" style="direction:ltr;text-align:right"></div><div id="p-addr"></div></div>
-      <div class="card"><h3>تفاصيل الفاتورة</h3><div class="kv"><span>التاريخ</span><span id="p-date"></span><span>عدد القطع</span><span id="p-count"></span><span>حالة الدفع</span><span id="p-status"></span></div></div>
+      <div class="card"><h3>تفاصيل الفاتورة</h3><div class="kv"><span>التاريخ</span><span id="p-date"></span><span>عدد القطع</span><span id="p-count"></span><span>الحالة</span><span id="p-status"></span></div></div>
     </div>
     <table class="items"><thead><tr><th class="idx">#</th><th>المنتج</th><th class="c">الكمية</th><th class="m">سعر القطعة</th><th class="m">الإجمالي</th></tr></thead><tbody id="p-items"></tbody></table>
     <div class="bottom">
@@ -151,7 +152,7 @@ table.items{width:100%;border-collapse:collapse}
   <div class="foot">
     <div><div class="thanks">شكراً لاختياركم <span>غنيم جروب</span></div><div>للطلبات والاستفسار: <span style="direction:ltr;display:inline-block">01044451549 · 01007942285</span></div></div>
     <div class="qrs">
-      <figure><img src="qr-links.svg" alt="QR صفحة غنيم جروب"><figcaption>امسح الكود<br><span>الموقع · انستجرام · فيسبوك · واتساب</span></figcaption></figure>
+      <figure><img src="qr-links.svg" alt="QR صفحة غنيم جروب"><figcaption>امسح الكود</figcaption></figure>
     </div>
   </div>
   <div class="band"></div>
@@ -160,7 +161,7 @@ table.items{width:100%;border-collapse:collapse}
 <script src="products.js"></script>
 <script src="api.js?v=3"></script>
 <script src="nav.js?v=3"></script>
-<script src="invoice-pdf.js?v=1"></script>
+<script src="invoice-pdf.js?v=2"></script>
 <script>
 const $ = id => document.getElementById(id);
 const r2 = n => Math.round(n * 100) / 100;
@@ -223,28 +224,39 @@ function render(){
     return tr;
   }));
   const dType = $("d-type").value, dVal = Number($("d-val").value) || 0;
-  const t = calc(list, dType, dVal, Number($("paid").value) || 0);
+  let t = calc(list, dType, dVal, Number($("paid").value) || 0);
+  const status = $("status").value;
+  if (status === "paid" && (inFull || t.paid < t.net)){ $("paid").value = t.net; t = calc(list, dType, dVal, t.net); } // paid in full follows the total when products change
   const rows = [["الإجمالي", money(t.sub)]];
   if (t.disc) rows.push([dType === "pct" ? `الخصم (${Math.min(dVal, 100)}%)` : "الخصم", "− " + money(t.disc), "disc"]);
   rows.push(["الصافي", money(t.net), "net"]);
   if (t.paid) rows.push(["المدفوع", money(t.paid)], t.change ? ["باقي للعميل", money(t.change), "due"] : ["المتبقي", money(t.due), "due"]);
   $("p-totals").replaceChildren(...rows.map(([k, v, c]) => { const dv = el("div", c); dv.append(el("span", null, k), el("span", null, v)); return dv; }));
-  const st = !t.paid ? ["unpaid", "آجل"] : t.due ? ["part", "مدفوع جزئياً"] : ["paid", "مدفوع بالكامل"];
   $("f-net").textContent = money(t.net);
-  $("p-status").replaceChildren(el("span", "pill " + st[0], st[1]));
+  $("p-status").replaceChildren(el("span", "pill " + status, $("status").selectedOptions[0].text));
   $("p-terms").replaceChildren(...$("terms").value.split("\n").map(s => s.trim()).filter(Boolean).map(s => el("li", null, s)));
   $("p-cust").hidden = !["c-name", "c-phone", "c-phone2", "c-addr"].some(id => $(id).value.trim());
   document.title = fileName(); // also the file name when printing with Ctrl+P
 }
 document.addEventListener("input", e => { if (e.target.closest("#saved")) return; dirty = true; $("done").textContent = $("rec").textContent = ""; render(); }); // an edited invoice must not leave the old PDF link on screen
 document.addEventListener("change", render);
+/* The owner picks the status; the paid amount only has to agree with it. A draft stays a draft whatever is typed. */
+const netNow = () => calc(lines(), $("d-type").value, Number($("d-val").value) || 0, 0).net, paidNow = () => Number($("paid").value) || 0;
+let inFull = false; // picked "paid in full", as opposed to typing an amount that covers it (maybe with change)
+$("status").onchange = () => {
+  const s = $("status").value, partial = paidNow() > 0 && paidNow() < netNow();
+  if (s === "unpaid" || (s === "part" && !partial)) $("paid").value = "";
+  if (s === "part" && !partial) $("paid").focus();
+  inFull = s === "paid";
+};
+$("paid").oninput = () => { inFull = false; if ($("status").value !== "draft") $("status").value = !paidNow() ? "unpaid" : paidNow() < netNow() ? "part" : "paid"; };
 $("add").onclick = () => { addRow(true); render(); };
 // The number changes only here or on page load: phones can fire "afterprint" before the PDF is saved.
 const mayLeave = () => !(dirty && lines().length) || confirm("الفاتورة اللي مفتوحة لسه ماتحفظتش. تسيبها؟");
 $("fresh").onclick = () => {
   if (!mayLeave()) return;
   ["c-name", "c-phone", "c-phone2", "c-addr", "d-val", "paid"].forEach(id => { $(id).value = ""; });
-  $("rows").replaceChildren(); addRow(); invId = newId(); $("c-no").value = newNo(); $("c-date").value = cairoDay(Date.now()); dirty = false; $("done").textContent = $("rec").textContent = ""; render(); scrollTo(0, 0);
+  $("rows").replaceChildren(); addRow(); invId = newId(); $("c-no").value = newNo(); $("c-date").value = cairoDay(Date.now()); $("status").value = "draft"; inFull = false; dirty = false; $("done").textContent = $("rec").textContent = ""; render(); scrollTo(0, 0);
 };
 const fileName = () => ["فاتورة", $("c-no").value, $("c-name").value.trim().replace(/[\\/:*?"<>|]/g, " ")].filter(Boolean).join(" ");
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -252,6 +264,7 @@ let doneUrl = "";
 async function makePdf(share){
   const done = $("done"), btns = [$("save"), $("share")];
   if (!lines().length){ done.textContent = "اختار منتج واحد على الأقل."; return; }
+  if ($("status").value === "part" && !(paidNow() > 0 && paidNow() < netNow())){ done.textContent = "اكتب العميل دفع كام، أو غيّر حالة الدفع."; return; }
   if (!/^\d{1,12}$/.test($("c-no").value)){ done.textContent = "رقم الفاتورة لازم يكون أرقام بس."; return; }
   btns.forEach(b => b.disabled = true); done.textContent = "بيجهّز الفاتورة…"; render();
   record(); // alongside the PDF: waiting for the server first could make the phone refuse the share sheet
@@ -277,9 +290,10 @@ async function record(){
   const rec = $("rec"), id = invId; rec.className = ""; rec.textContent = "بيسجّلها في الفواتير…";
   const val = k => $(k).value.trim(), pos = k => Math.max(0, Number($(k).value) || 0);
   try {
-    const { invoice: v } = await api({ action: "invoice_save", invoice: { id, no: val("c-no"), date: $("c-date").value || null, name: val("c-name"), phone: val("c-phone"), phone2: val("c-phone2"), addr: val("c-addr"), items: lines(), d_type: $("d-type").value, d_val: r2(pos("d-val")), paid: r2(pos("paid")), cur: $("cur").value, terms: $("terms").value } });
+    const { invoice: v } = await api({ action: "invoice_save", invoice: { id, no: val("c-no"), date: $("c-date").value || null, name: val("c-name"), phone: val("c-phone"), phone2: val("c-phone2"), addr: val("c-addr"), items: lines(), d_type: $("d-type").value, d_val: r2(pos("d-val")), paid: r2(pos("paid")), draft: $("status").value === "draft", cur: $("cur").value, terms: $("terms").value } });
     if (id !== invId) return; // moved on to another invoice
     dirty = false; const due = r2(v.net - v.paid);
+    if ($("status").value === "draft"){ rec.textContent = "اتسجلت مسودة ✓ لما العميل يوافق، اعتمدها من المحفوظة."; return; }
     rec.textContent = "اتسجلت في الفواتير المحفوظة ✓" + (due > 0 ? " المتبقي " + money(due) + (val("c-name") ? "" : ". اكتب الاسم عشان تعرف الفلوس على مين.") : "");
   } catch (e) { rec.className = "bad"; rec.textContent = "ماتسجلتش في الفواتير المحفوظة: " + fail(e); }
 }
@@ -294,23 +308,24 @@ async function showSaved(){
 }
 function showForm(){ document.body.classList.remove("list"); $("t-new").setAttribute("aria-pressed", "true"); $("t-saved").setAttribute("aria-pressed", "false"); }
 function drawSaved(){
-  const owes = saved.filter(v => dueOf(v) > 0), sets = { owes, paid: saved.filter(v => !dueOf(v)), all: saved };
+  const real = saved.filter(v => !v.draft), owes = real.filter(v => dueOf(v) > 0), sets = { owes, draft: saved.filter(v => v.draft), paid: real.filter(v => !dueOf(v)), all: saved };
   const top = el("div", "owed", "ليك عند عملاء الجملة"); top.append(el("b", null, totalDue(owes)), el("span", "m", owes.length ? `من ${owes.length} فاتورة` : "مفيش فواتير عليها فلوس"));
-  const chips = el("div", "chips"); chips.append(...Object.entries({ owes: "عليها فلوس", paid: "خلص حسابها", all: "الكل" }).map(([k, t]) => { const b = el("button", null, `${t} (${sets[k].length})`); b.type = "button"; b.setAttribute("aria-pressed", String(filter === k)); b.onclick = () => { filter = k; drawSaved(); }; return b; }));
+  const chips = el("div", "chips"); chips.append(...Object.entries({ owes: "عليها فلوس", draft: "مسودات", paid: "خلص حسابها", all: "الكل" }).map(([k, t]) => { const b = el("button", null, `${t} (${sets[k].length})`); b.type = "button"; b.setAttribute("aria-pressed", String(filter === k)); b.onclick = () => { filter = k; drawSaved(); }; return b; }));
   $("saved").replaceChildren(top, chips, ...sets[filter].map(invCard));
   if (!sets[filter].length) $("saved").append(el("div", "hint", saved.length ? "مفيش فواتير هنا." : "لسه مفيش فواتير محفوظة. أي فاتورة تحفظها أو تبعتها هتظهر هنا."));
 }
 function invCard(v){
-  const due = dueOf(v), c = el("div", "inv" + (due ? " owes" : "")), r1 = el("div", "r"), acts = el("div", "actions"), msg = el("div", "m bad");
-  r1.append(el("span", "nm", v.name || v.phone || "من غير اسم"), el("span", "due" + (due ? "" : " ok"), due ? "باقي " + cash(due, v.cur) : "خلص الحساب ✓"));
+  const due = dueOf(v), c = el("div", "inv" + (v.draft ? " draft" : due ? " owes" : "")), r1 = el("div", "r"), acts = el("div", "actions"), msg = el("div", "m bad");
+  r1.append(el("span", "nm", v.name || v.phone || "من غير اسم"), v.draft ? el("span", "m", "مسودة") : el("span", "due" + (due ? "" : " ok"), due ? "باقي " + cash(due, v.cur) : "خلص الحساب ✓"));
   const day = v.date ? v.date.split("-").reverse().map(Number).join("/") : "من غير تاريخ", age = v.date ? Math.floor((Date.now() - new Date(v.date)) / 864e5) : 0;
-  c.append(r1, el("div", "m", `رقم ${v.no} · ${day}${due && age > 0 ? ` · من ${age} يوم` : ""}`), el("div", "m", `الإجمالي ${cash(v.net, v.cur)} · المدفوع ${cash(v.paid, v.cur)}`), acts, msg);
+  c.append(r1, el("div", "m", `رقم ${v.no} · ${day}${due && !v.draft && age > 0 ? ` · من ${age} يوم` : ""}`), el("div", "m", `الإجمالي ${cash(v.net, v.cur)} · المدفوع ${cash(v.paid, v.cur)}`), acts, msg);
   const btn = (t, f, cls) => { const b = el("button", cls, t); b.type = "button"; b.onclick = () => f(b); acts.append(b); };
   const run = async (b, body, then) => { b.disabled = true; msg.textContent = ""; try { then(await api(body)); drawSaved(); } catch (e) { msg.textContent = fail(e); b.disabled = false; } };
-  if (due) btn("💵 سجّل دفعة", b => {
+  if (v.draft) btn("✅ اعتمدها", b => run(b, { action: "invoice_approve", id: v.id }, () => { v.draft = false; filter = dueOf(v) ? "owes" : "paid"; if (v.id === invId){ $("status").value = !v.paid ? "unpaid" : dueOf(v) ? "part" : "paid"; render(); } }), "main");
+  else if (due) btn("💵 سجّل دفعة", b => {
     const p = el("div", "pay"), i = el("input"), ok = el("button", "main", "تأكيد"); b.hidden = true; ok.type = "button";
     i.type = "number"; i.min = "0"; i.step = "0.01"; i.inputMode = "decimal"; i.value = due; i.setAttribute("aria-label", "مبلغ الدفعة");
-    ok.onclick = () => run(ok, { action: "invoice_pay", id: v.id, amount: r2(Number(i.value) || 0) }, j => { Object.assign(v, j.invoice); if (v.id === invId) $("paid").value = v.paid; });
+    ok.onclick = () => run(ok, { action: "invoice_pay", id: v.id, amount: r2(Number(i.value) || 0) }, j => { Object.assign(v, j.invoice); if (v.id === invId){ $("paid").value = v.paid; $("status").value = dueOf(v) ? "part" : "paid"; render(); } });
     p.append(i, ok); c.insertBefore(p, acts); i.focus(); i.select();
   }, "main");
   btn("📄 افتح", () => openInvoice(v));
@@ -319,8 +334,8 @@ function invCard(v){
 }
 function openInvoice(v){
   if (!mayLeave()) return;
-  invId = v.id;
-  for (const [id, x] of Object.entries({ "c-no": v.no, "c-name": v.name, "c-phone": v.phone, "c-phone2": v.phone2, "c-addr": v.addr, "c-date": v.date || "", "d-type": v.d_type, "d-val": v.d_val || "", paid: v.paid || "", cur: v.cur, terms: v.terms })) $(id).value = x;
+  invId = v.id; inFull = false;
+  for (const [id, x] of Object.entries({ "c-no": v.no, "c-name": v.name, "c-phone": v.phone, "c-phone2": v.phone2, "c-addr": v.addr, "c-date": v.date || "", "d-type": v.d_type, "d-val": v.d_val || "", paid: v.paid || "", cur: v.cur, terms: v.terms, status: v.draft ? "draft" : !v.paid ? "unpaid" : dueOf(v) ? "part" : "paid" })) $(id).value = x;
   $("rows").replaceChildren();
   for (const i of v.items){
     addRow(); const r = $("rows").lastChild, f = k => r.querySelector(`[data-k=${k}]`);

@@ -38,7 +38,7 @@ const QR = "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iODIwIiBoZWlnaHQ9IjgyMCIgeG
     const who = [T("p-name"), T("p-phones"), T("p-addr")];
     if (who.some(Boolean)){ card(97, 99); text("فاتورة إلى", 191, 69, { s: 2.9, c: MUTED }); text(who[0], 191, 75.5, { w: 700, s: 4.2, c: NAVY, max: 90 }); text(who[1], 191, 80.5, { ltr: 1, max: 90 }); text(who[2], 191, 85.5, { max: 90 }); }
     card(L, 78); text("تفاصيل الفاتورة", 87, 69, { s: 2.9, c: MUTED });
-    [["التاريخ", T("p-date")], ["عدد القطع", T("p-count")], ["حالة الدفع", T("p-status")]].forEach(([k, v], i) => { text(k, 87, 75 + i * 5.2, { c: MUTED }); text(v, 62, 75 + i * 5.2, i === 2 ? { w: 700, c: ORANGE } : {}); });
+    [["التاريخ", T("p-date")], ["عدد القطع", T("p-count")], ["الحالة", T("p-status")]].forEach(([k, v], i) => { text(k, 87, 75 + i * 5.2, { c: MUTED }); text(v, 62, 75 + i * 5.2, i === 2 ? { w: 700, c: ORANGE } : {}); });
 
     /* products */
     let y = tableHead(93);
@@ -68,7 +68,7 @@ const QR = "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iODIwIiBoZWlnaHQ9IjgyMCIgeG
     if (terms.length){ text("الشروط والأحكام", R, y + 4.5, { w: 700, s: 3.1 }); terms.forEach((t, i) => text(t, R, y + 10 + i * 4.8, { s: 2.9, c: MUTED })); }
     const f = H - 41; box(0, f, W, .2, RULE);
     text("شكراً لاختياركم غنيم جروب", R, f + 16, { w: 700, s: 4, c: NAVY }); text("للطلبات والاستفسار: 01044451549", R, f + 22, { s: 3, c: MUTED });
-    x.drawImage(qr, 26 * K, (f + 3) * K, 23 * K, 23 * K); text("امسح الكود", 37.5, f + 30, { w: 700, s: 2.9, a: "center" }); text("الموقع · انستجرام · فيسبوك · واتساب", 37.5, f + 34, { s: 2.6, c: MUTED, a: "center" });
+    x.drawImage(qr, 26 * K, (f + 3) * K, 23 * K, 23 * K); text("امسح الكود", 37.5, f + 31, { w: 700, s: 2.9, a: "center" });
 
     return pdf(await Promise.all(pages.map(c => new Promise((ok, no) => c.toBlob(b => b ? b.arrayBuffer().then(ok, no) : no(new Error("canvas")), "image/jpeg", .92)))));
   };
