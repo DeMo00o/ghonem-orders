@@ -1,0 +1,214 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>فاتورة جملة · GG Orders</title><link rel="icon" href="icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap">
+<style>
+/* Layout: edit form on top (hidden when printing), then the A4 invoice sheet in the Ghonem navy/orange brand */
+:root{--navy:#12121F;--orange:#F28E31;--ink:#1d1d2b;--muted:#6b6b7b;--rule:#e3e3ea;--soft:#f6f6f9}
+*{box-sizing:border-box}
+body{margin:0;background:var(--navy);font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif;color:var(--ink)}
+/* ---- form ---- */
+.form{max-width:860px;margin:0 auto;padding:16px;color:#F5F2EE;display:grid;gap:12px}
+.form h1{margin:0;font-size:1.4rem;display:flex;align-items:center;gap:8px}.form h1 img{width:32px;border-radius:5px}
+.form a{color:var(--orange)}
+fieldset{border:1px solid #2C2C40;border-radius:12px;padding:10px;display:grid;gap:8px;margin:0}
+legend{color:var(--orange);font-weight:700;padding:0 6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+label{display:grid;gap:2px;font-size:.85rem;color:#A3A3B5}
+input,select{font:inherit;font-size:16px;padding:8px;border-radius:8px;border:1px solid #2C2C40;background:#1B1B2C;color:#F5F2EE;min-width:0;width:100%}
+.row{display:grid;grid-template-columns:2fr 1fr 75px 105px 40px;gap:6px;align-items:end}
+@media (max-width:560px){.row{grid-template-columns:1fr 1fr 40px}.row label:nth-child(1){grid-column:1/-1}}
+button{font:inherit;font-weight:700;border:0;border-radius:8px;padding:9px 14px;cursor:pointer;background:#2C2C40;color:#F5F2EE;min-height:40px}
+button.main{background:var(--orange);color:var(--navy)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.hint{color:#A3A3B5;font-size:.85rem}
+/* ---- invoice sheet ---- */
+.sheet{width:210mm;min-height:297mm;margin:16px auto;background:#fff;display:flex;flex-direction:column;-webkit-print-color-adjust:exact;print-color-adjust:exact;font-size:12.5px;line-height:1.55}
+.band{height:7mm;background:var(--navy);border-bottom:2mm solid var(--orange)}
+.inner{padding:7mm 14mm 0;flex:1}
+.head{display:flex;justify-content:space-between;align-items:center;gap:10mm}
+.head img{width:30mm}
+.co{line-height:1.8;color:var(--muted)}.co b{color:var(--ink);font-size:15px;letter-spacing:.5px}
+.co .ltr{direction:ltr;display:inline-block}
+.title{display:flex;justify-content:space-between;align-items:flex-end;margin:5mm 0 4mm;border-bottom:1.5px solid var(--navy);padding-bottom:3mm}
+.title h2{margin:0;font-size:26px;color:var(--navy)}
+.title .no{font-size:13px;color:var(--muted)}.title .no b{color:var(--orange);font-size:18px;letter-spacing:1px}
+.cards{display:grid;grid-template-columns:1.3fr 1fr;gap:5mm;margin-bottom:4mm}
+.card{background:var(--soft);border-radius:3mm;padding:3mm 5mm;border-inline-start:1.2mm solid var(--orange)}
+.card h3{margin:0 0 1.5mm;font-size:11px;color:var(--muted);font-weight:500;letter-spacing:.3px}
+.card .big{font-size:15px;font-weight:700;color:var(--navy)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:1mm 5mm}.kv span:nth-child(odd){color:var(--muted)}
+.pill{display:inline-block;padding:0 3mm;border-radius:10mm;font-size:11px;font-weight:700}
+.pill.paid{background:#e3f4ea;color:#1f7a47}.pill.part{background:#fdf1e2;color:#b5620f}.pill.unpaid{background:#fbe6e4;color:#b23b2e}
+table.items{width:100%;border-collapse:collapse}
+.items tr{break-inside:avoid}
+.items th{background:var(--navy);color:#fff;font-weight:500;padding:2mm 3mm;text-align:right;font-size:12px}
+.items th:first-child{border-start-start-radius:2mm}.items th:last-child{border-start-end-radius:2mm}
+.items td{padding:1.4mm 3mm;line-height:1.35;border-bottom:1px solid var(--rule);vertical-align:top}
+.items tbody tr:nth-child(even) td{background:var(--soft)}
+.items .c{text-align:center}.items .m{text-align:left;white-space:nowrap}
+.items .sku{color:var(--muted);font-size:11px;direction:ltr;display:inline-block}
+.items .idx{color:var(--muted);width:8mm}
+.bottom{display:grid;grid-template-columns:1fr 78mm;gap:8mm;margin-top:4mm;align-items:start;break-inside:avoid}
+.words{color:var(--muted);font-size:11px;line-height:1.5}.words b{color:var(--ink);display:block;margin-bottom:1mm}
+.totals{display:grid}
+.totals div{display:flex;justify-content:space-between;padding:1.3mm 4mm;border-bottom:1px solid var(--rule)}
+.totals .disc span:last-child{color:#b23b2e}
+.totals .net{background:var(--navy);color:#fff;border-radius:2mm;margin:1.5mm 0;font-size:15px;font-weight:700;border:0}
+.totals .net span:last-child{color:var(--orange)}
+.totals .due{background:#fdf1e2;font-weight:700;border-radius:2mm;border:0}
+.foot{margin-top:auto;padding:4mm 14mm;break-inside:avoid;display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:11px;border-top:1px solid var(--rule)}
+.foot .thanks{color:var(--navy);font-size:14px;font-weight:700}
+.foot .thanks span{color:var(--orange)}
+.qrs{display:flex;gap:5mm}.qrs figure{margin:0;text-align:center}.qrs img{width:19mm;height:19mm;display:block;border:1px solid var(--rule);border-radius:1.5mm}
+.qrs figcaption{font-size:10px;color:var(--ink);font-weight:700;margin-top:1mm;line-height:1.3}.qrs figcaption span{font-weight:400;color:var(--muted);direction:ltr;display:inline-block}
+.sheet>.band:last-child{height:3mm;border:0;background:var(--orange)}
+@media (max-width:860px){.sheet{zoom:.44}}
+@media print{body{background:#fff}.form{display:none}.sheet{margin:0;zoom:1}@page{size:A4;margin:0}}
+</style></head><body>
+
+<div class="form">
+  <h1><img src="mark.png" alt="">فاتورة جملة <small style="font-size:.8rem;font-weight:400;margin-inline-start:auto"><a href="./">↩ الأوردرات</a></small></h1>
+  <fieldset><legend>العميل</legend>
+    <div class="grid">
+      <label>الاسم<input id="c-name" placeholder="كنوز"></label>
+      <label>موبايل<input id="c-phone" inputmode="tel" placeholder="01xxxxxxxxx"></label>
+      <label>موبايل تاني (اختياري)<input id="c-phone2" inputmode="tel"></label>
+      <label>العنوان<input id="c-addr" placeholder="المطرية / الدقهلية"></label>
+    </div>
+  </fieldset>
+  <fieldset><legend>المنتجات</legend>
+    <div id="rows" style="display:grid;gap:6px"></div>
+    <div><button type="button" id="add">＋ منتج</button></div>
+  </fieldset>
+  <fieldset><legend>الخصم والدفع</legend>
+    <div class="grid">
+      <label>نوع الخصم<select id="d-type"><option value="pct">نسبة %</option><option value="amt">مبلغ</option></select></label>
+      <label>الخصم<input id="d-val" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
+      <label>العميل دفع<input id="paid" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
+      <label>العملة<select id="cur"><option>ج.م</option><option>ر.س</option></select></label>
+      <label>التاريخ<input id="c-date" type="date"></label>
+    </div>
+  </fieldset>
+  <fieldset><legend>الشروط (سطر لكل شرط)</legend>
+    <textarea id="terms" rows="5" style="font:inherit;font-size:15px;padding:8px;border-radius:8px;border:1px solid #2C2C40;background:#1B1B2C;color:#F5F2EE;width:100%;resize:vertical">مصاريف الشحن على العميل، وتُدفع لشركة الشحن عند الاستلام.
+الأسعار المذكورة أسعار جملة ولا تشمل مصاريف الشحن.
+برجاء فحص البضاعة عند الاستلام في وجود المندوب، ولا تُقبل أي شكوى بعد استلام الشحنة.
+البضاعة المباعة لا تُرد ولا تُستبدل إلا في حالة وجود عيب صناعة.
+أي كسر أو تلف أثناء الشحن يُبلَّغ عنه فوراً لشركة الشحن وقت الاستلام.</textarea>
+  </fieldset>
+  <div class="actions">
+    <button type="button" class="main" id="print">⬇️ حفظ PDF</button>
+    <button type="button" id="renum">🔀 رقم فاتورة جديد</button>
+    <span class="hint">"حفظ PDF" بيفتح نافذة الطباعة: اختار <b>Save as PDF</b> وابعت الملف للعميل.</span>
+  </div>
+</div>
+
+<div class="sheet">
+  <div class="band"></div>
+  <div class="inner">
+    <div class="head">
+      <div class="co"><b>GHONEM GROUP · غنيم جروب</b><br>دمياط<br><span class="ltr">ghonem55group@gmail.com</span><br><span class="ltr">01044451549 · 01007942285</span></div>
+      <img src="logo-full.png" alt="Ghonem Group">
+    </div>
+    <div class="title"><h2>فاتورة مبيعات</h2><div class="no">رقم الفاتورة <b id="p-no"></b></div></div>
+    <div class="cards">
+      <div class="card"><h3>فاتورة إلى</h3><div class="big" id="p-name"></div><div id="p-phones" style="direction:ltr;text-align:right"></div><div id="p-addr"></div></div>
+      <div class="card"><h3>تفاصيل الفاتورة</h3><div class="kv"><span>التاريخ</span><span id="p-date"></span><span>عدد القطع</span><span id="p-count"></span><span>حالة الدفع</span><span id="p-status"></span></div></div>
+    </div>
+    <table class="items"><thead><tr><th class="idx">#</th><th>المنتج</th><th class="c">الكمية</th><th class="m">سعر القطعة</th><th class="m">الإجمالي</th></tr></thead><tbody id="p-items"></tbody></table>
+    <div class="bottom">
+      <div class="words"><b>الشروط والأحكام</b><ol id="p-terms" style="margin:0;padding-inline-start:5mm"></ol></div>
+      <div class="totals" id="p-totals"></div>
+    </div>
+  </div>
+  <div class="foot">
+    <div><div class="thanks">شكراً لاختياركم <span>غنيم جروب</span></div><div>للطلبات والاستفسار: <span style="direction:ltr;display:inline-block">01044451549 · 01007942285</span></div></div>
+    <div class="qrs">
+      <figure><img src="qr-web.svg" alt="QR الموقع"><figcaption>الموقع<br><span>ghonemgroup.com</span></figcaption></figure>
+      <figure><img src="qr-instagram.svg" alt="QR انستجرام"><figcaption>انستجرام<br><span>@ghonem_group</span></figcaption></figure>
+      <figure><img src="qr-facebook.svg" alt="QR فيسبوك"><figcaption>فيسبوك<br><span>Ghonem Group</span></figcaption></figure>
+    </div>
+  </div>
+  <div class="band"></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const r2 = n => Math.round(n * 100) / 100;
+const money = n => r2(n).toLocaleString("en-US", {minimumFractionDigits:2, maximumFractionDigits:2}) + " " + $("cur").value;
+const newNo = () => String(Math.floor(Math.random() * 1e7)).padStart(7, "0");
+let invNo = newNo();
+
+/* Pure money math, so it can be checked on its own. */
+function calc(lines, dType, dVal, paid){
+  const sub = r2(lines.reduce((s, i) => s + r2(i.qty * i.price), 0));
+  const disc = r2(Math.min(sub, Math.max(0, dType === "pct" ? sub * Math.min(dVal, 100) / 100 : dVal)));
+  const net = r2(sub - disc);
+  const pay = r2(Math.max(0, paid));
+  return { sub, disc, net, paid: pay, due: r2(Math.max(0, net - pay)), change: r2(Math.max(0, pay - net)) };
+}
+
+function addRow(){
+  const r = document.createElement("div"); r.className = "row";
+  r.innerHTML = `<label>المنتج<input data-k="desc" placeholder="صينية مودرن"></label><label>الكود<input data-k="sku" placeholder="GG-005"></label><label>الكمية<input data-k="qty" type="number" min="0" inputmode="numeric" value="1"></label><label>سعر القطعة<input data-k="price" type="number" min="0" step="0.01" inputmode="decimal"></label><button type="button" aria-label="حذف المنتج">✕</button>`;
+  r.querySelector("button").onclick = () => { r.remove(); render(); };
+  $("rows").append(r);
+  r.querySelector("input").focus();
+}
+function lines(){
+  return [...$("rows").children].map(r => {
+    const v = k => r.querySelector(`[data-k=${k}]`).value.trim();
+    return { desc: v("desc"), sku: v("sku"), qty: Math.max(0, Number(v("qty")) || 0), price: Math.max(0, Number(v("price")) || 0) };
+  }).filter(i => i.desc || i.sku || i.price);
+}
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+function render(){
+  $("p-no").textContent = invNo;
+  $("p-name").textContent = $("c-name").value;
+  $("p-phones").textContent = [$("c-phone").value, $("c-phone2").value].filter(Boolean).join(" · ");
+  $("p-addr").textContent = $("c-addr").value;
+  const [y, m, d] = ($("c-date").value || "").split("-");
+  $("p-date").textContent = d ? `${+d}/${+m}/${y}` : "";
+  const list = lines();
+  $("p-count").textContent = list.reduce((s, i) => s + i.qty, 0);
+  $("p-items").replaceChildren(...list.map((i, n) => {
+    const tr = el("tr"), name = el("td");
+    name.append(i.desc, el("br"), el("span", "sku", i.sku));
+    tr.append(el("td", "idx", n + 1), name, el("td", "c", i.qty), el("td", "m", money(i.price)), el("td", "m", money(i.qty * i.price)));
+    return tr;
+  }));
+  const dType = $("d-type").value, dVal = Number($("d-val").value) || 0;
+  const t = calc(list, dType, dVal, Number($("paid").value) || 0);
+  const rows = [["الإجمالي", money(t.sub)]];
+  if (t.disc) rows.push([dType === "pct" ? `الخصم (${Math.min(dVal, 100)}%)` : "الخصم", "− " + money(t.disc), "disc"]);
+  rows.push(["الصافي", money(t.net), "net"]);
+  if (t.paid) rows.push(["المدفوع", money(t.paid)], t.change ? ["باقي للعميل", money(t.change), "due"] : ["المتبقي", money(t.due), "due"]);
+  $("p-totals").replaceChildren(...rows.map(([k, v, c]) => { const dv = el("div", c); dv.append(el("span", null, k), el("span", null, v)); return dv; }));
+  const st = !t.paid ? ["unpaid", "آجل"] : t.due ? ["part", "مدفوع جزئياً"] : ["paid", "مدفوع بالكامل"];
+  $("p-status").replaceChildren(el("span", "pill " + st[0], st[1]));
+  $("p-terms").replaceChildren(...$("terms").value.split("\n").map(s => s.trim()).filter(Boolean).map(s => el("li", null, s)));
+  document.title = `فاتورة ${invNo} - ${$("c-name").value || "عميل"}`; // becomes the PDF file name
+}
+document.addEventListener("input", render);
+document.addEventListener("change", render);
+$("add").onclick = () => { addRow(); render(); };
+$("renum").onclick = () => { invNo = newNo(); render(); };
+$("print").onclick = () => {
+  if (!$("c-name").value.trim() || !lines().length){ alert("اكتب اسم العميل ومنتج واحد على الأقل."); return; }
+  render(); window.print();
+};
+window.onafterprint = () => { invNo = newNo(); render(); }; // the next invoice gets a fresh number
+$("c-date").valueAsDate = new Date();
+addRow();
+render();
+
+// self-check of the money math
+const L = [{qty:2, price:480}, {qty:4, price:490}];
+console.assert(calc(L, "pct", 10, 0).net === 2628, "10% off 2920");
+console.assert(calc(L, "amt", 500, 1000).due === 1420, "amount discount + partial pay");
+console.assert(calc(L, "pct", 150, 0).net === 0, "discount capped at total");
+console.assert(calc(L, "amt", 0, 3000).change === 80, "overpay shows change");
+console.assert(/^\d{7}$/.test(newNo()), "invoice number is 7 digits");
+</script>
+</body></html>
