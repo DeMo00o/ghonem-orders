@@ -11,3 +11,5 @@
 - **منع الإيقاف:** Windows Task "Ghonem Supabase Keepalive" بيعمل ping كل 3 أيام (`C:\Users\Adham\ghonem-inbox\keepalive-supabase.ps1`، السجل في `keepalive.log`).
 - **لو غيّرت الباسورد:** غيّره في Supabase ← Edge Functions ← Secrets، والصفحة هتطلبه تاني تلقائي.
 - **لو احتجت ترفع السيرفر تاني:** `npx supabase functions deploy orders-api --no-verify-jwt --project-ref wxsyhovmczuyyqsppxgt`
+
+- **لو عدّلت `api.js` أو `nav.js` أو `xlsx.js`:** زوّد الرقم في `?v=3` في الصفحات الأربعة، عشان الموبايل ياخد النسخة الجديدة على طول.
