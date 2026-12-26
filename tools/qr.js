@@ -3,9 +3,7 @@
 // shortcut: fixed mask 0 and max version 6 (~106 bytes), enough for these URLs; use a full library if links get longer.
 const fs = require("fs"), path = require("path");
 const LINKS = {
-  web: "https://ghonemgroup.com",
-  instagram: "https://www.instagram.com/ghonem_group",
-  facebook: "https://www.facebook.com/share/16QBsrcTxQ/",
+  links: "https://demo00o.github.io/ghonem-orders/links.html", // one page with website, Instagram, Facebook, WhatsApp
 };
 const ECC = [0, 10, 16, 26, 18, 24, 16], BLOCKS = [0, 1, 1, 1, 2, 2, 4]; // level M, by version
 
