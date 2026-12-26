@@ -1,4 +1,4 @@
-<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex">
 <title>فاتورة جملة · GG Orders</title><link rel="icon" href="icon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap">
 <style>
@@ -16,11 +16,23 @@ legend{color:var(--orange);font-weight:700;padding:0 6px}
 label{display:grid;gap:2px;font-size:.85rem;color:#A3A3B5}
 input,select{font:inherit;font-size:16px;padding:8px;border-radius:8px;border:1px solid #2C2C40;background:#1B1B2C;color:#F5F2EE;min-width:0;width:100%}
 .row{display:grid;grid-template-columns:2fr 1fr 75px 105px 40px;gap:6px;align-items:end}
-@media (max-width:560px){.row{grid-template-columns:1fr 1fr 40px}.row label:nth-child(1){grid-column:1/-1}}
 button{font:inherit;font-weight:700;border:0;border-radius:8px;padding:9px 14px;cursor:pointer;background:#2C2C40;color:#F5F2EE;min-height:40px}
 button.main{background:var(--orange);color:var(--navy)}
 .actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .hint{color:#A3A3B5;font-size:.85rem}
+.savebar{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#1B1B2C;border:1px solid #2C2C40;border-radius:12px;padding:8px 12px}
+.savebar b{color:var(--orange);font-size:1.2rem;white-space:nowrap}
+@media screen and (max-width:700px){
+  .form{padding:14px 12px}
+  fieldset{min-width:0;padding:10px 8px}
+  .grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.grid .full{grid-column:1/-1}
+  /* one card per product: name + delete on top, then code / quantity / price */
+  .row{grid-template-columns:minmax(0,1fr) minmax(0,.8fr) minmax(0,.6fr) 44px;background:#171726;border:1px solid #2C2C40;border-radius:10px;padding:8px}
+  .row label:nth-of-type(1){grid-column:1/4}
+  .row label:nth-of-type(4){grid-column:3/5}
+  .row button{grid-row:1;grid-column:4;height:44px;padding:0}
+  .savebar{position:sticky;bottom:calc(68px + env(safe-area-inset-bottom,0px));z-index:10;box-shadow:0 -6px 18px #0008}
+}
 /* ---- invoice sheet ---- */
 .sheet{width:210mm;min-height:297mm;margin:16px auto;background:#fff;display:flex;flex-direction:column;-webkit-print-color-adjust:exact;print-color-adjust:exact;font-size:12.5px;line-height:1.55}
 .band{height:7mm;background:var(--navy);border-bottom:2mm solid var(--orange)}
@@ -67,13 +79,13 @@ table.items{width:100%;border-collapse:collapse}
 </style></head><body>
 
 <div class="form">
-  <h1><img src="mark.png" alt="">فاتورة جملة <small style="font-size:.8rem;font-weight:400;margin-inline-start:auto"><a href="index.html">↩ الرئيسية</a></small></h1>
+  <h1><img src="mark.png" alt="">فاتورة جملة <small class="wide-only" style="font-size:.8rem;font-weight:400;margin-inline-start:auto"><a href="index.html">↩ الرئيسية</a></small></h1>
   <fieldset><legend>العميل</legend>
     <div class="grid">
-      <label>الاسم<input id="c-name" placeholder="كنوز"></label>
+      <label class="full">الاسم<input id="c-name" placeholder="كنوز"></label>
       <label>موبايل<input id="c-phone" inputmode="tel" placeholder="01xxxxxxxxx"></label>
-      <label>موبايل تاني (اختياري)<input id="c-phone2" inputmode="tel"></label>
-      <label>العنوان<input id="c-addr" placeholder="المطرية / الدقهلية"></label>
+      <label>موبايل تاني<input placeholder="اختياري" id="c-phone2" inputmode="tel"></label>
+      <label class="full">العنوان<input id="c-addr" placeholder="المطرية / الدقهلية"></label>
     </div>
   </fieldset>
   <fieldset><legend>المنتجات</legend>
@@ -86,7 +98,7 @@ table.items{width:100%;border-collapse:collapse}
       <label>الخصم<input id="d-val" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
       <label>العميل دفع<input id="paid" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
       <label>العملة<select id="cur"><option>ج.م</option><option>ر.س</option></select></label>
-      <label>التاريخ<input id="c-date" type="date"></label>
+      <label class="full">التاريخ<input id="c-date" type="date"></label>
     </div>
   </fieldset>
   <fieldset><legend>الشروط (سطر لكل شرط)</legend>
@@ -95,9 +107,9 @@ table.items{width:100%;border-collapse:collapse}
 برجاء فحص البضاعة عند الاستلام، ولا تُقبل أي شكوى بعد استلام الشحنة.
 البضاعة المباعة لا تُرد ولا تُستبدل إلا في حالة وجود عيب صناعة.</textarea>
   </fieldset>
+  <div class="savebar"><span>الصافي <b id="f-net"></b></span><button type="button" class="main" id="print">⬇️ حفظ PDF</button></div>
   <div class="actions">
-    <button type="button" class="main" id="print">⬇️ حفظ PDF</button>
-    <button type="button" id="renum">🔀 رقم فاتورة جديد</button>
+    <button type="button" id="fresh">🆕 فاتورة جديدة</button>
     <span class="hint">"حفظ PDF" بيفتح نافذة الطباعة: اختار <b>Save as PDF</b> وابعت الملف للعميل.</span>
   </div>
 </div>
@@ -131,6 +143,7 @@ table.items{width:100%;border-collapse:collapse}
 
 <script src="products.js"></script>
 <script src="api.js"></script>
+<script src="nav.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const r2 = n => Math.round(n * 100) / 100;
@@ -149,7 +162,7 @@ function calc(lines, dType, dVal, paid){
   return { sub, disc, net, paid: pay, due: r2(Math.max(0, net - pay)), change: r2(Math.max(0, pay - net)) };
 }
 
-function addRow(){
+function addRow(focus){
   const r = document.createElement("div"); r.className = "row";
   // With the price list: pick from a dropdown (code + price fill in, only quantity is typed). Without it: free text.
   const pick = CATALOG.length
@@ -165,7 +178,7 @@ function addRow(){
     render();
   });
   $("rows").append(r);
-  desc.focus();
+  if (focus) desc.focus(); // not on page load: it would steal focus from the customer name
 }
 function lines(){
   return [...$("rows").children].map(r => {
@@ -198,19 +211,24 @@ function render(){
   if (t.paid) rows.push(["المدفوع", money(t.paid)], t.change ? ["باقي للعميل", money(t.change), "due"] : ["المتبقي", money(t.due), "due"]);
   $("p-totals").replaceChildren(...rows.map(([k, v, c]) => { const dv = el("div", c); dv.append(el("span", null, k), el("span", null, v)); return dv; }));
   const st = !t.paid ? ["unpaid", "آجل"] : t.due ? ["part", "مدفوع جزئياً"] : ["paid", "مدفوع بالكامل"];
+  $("f-net").textContent = money(t.net);
   $("p-status").replaceChildren(el("span", "pill " + st[0], st[1]));
   $("p-terms").replaceChildren(...$("terms").value.split("\n").map(s => s.trim()).filter(Boolean).map(s => el("li", null, s)));
   document.title = `فاتورة ${invNo} - ${$("c-name").value || "عميل"}`; // becomes the PDF file name
 }
 document.addEventListener("input", render);
 document.addEventListener("change", render);
-$("add").onclick = () => { addRow(); render(); };
-$("renum").onclick = () => { invNo = newNo(); render(); };
+$("add").onclick = () => { addRow(true); render(); };
+// The number changes only here or on page load: phones can fire "afterprint" before the PDF is saved.
+$("fresh").onclick = () => {
+  if (lines().length && !confirm("تبدأ فاتورة جديدة؟ البيانات الحالية هتتمسح.")) return;
+  ["c-name", "c-phone", "c-phone2", "c-addr", "d-val", "paid"].forEach(id => { $(id).value = ""; });
+  $("rows").replaceChildren(); addRow(); invNo = newNo(); render(); scrollTo(0, 0);
+};
 $("print").onclick = () => {
   if (!$("c-name").value.trim() || !lines().length){ alert("اكتب اسم العميل ومنتج واحد على الأقل."); return; }
   render(); window.print();
 };
-window.onafterprint = () => { invNo = newNo(); render(); }; // the next invoice gets a fresh number
 $("c-date").valueAsDate = new Date();
 addRow();
 render();

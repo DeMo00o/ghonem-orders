@@ -80,6 +80,14 @@ h1{font-family:var(--font-display);font-weight:700;font-size:1.9rem;margin:0;tex
 .card.s-won{border-inline-start-color:var(--ok)}
 .p-won{background:var(--ok-bg);color:var(--ok)}
 @media (max-width:640px){.card{grid-template-columns:1fr}.actions{min-width:0}}
+@media (max-width:700px){
+  .wrap{padding-block:14px 24px;gap:12px}
+  header{flex-wrap:nowrap;align-items:start}
+  h1{font-family:var(--font-body);font-size:1.2rem;line-height:1.4}.sub{font-size:.85rem}
+  .tabs{gap:6px}.tab{padding:5px 11px;font-size:.9rem}
+  .card{padding:14px}.actions .btn{justify-content:center;min-height:44px}
+  .pp input{flex:1 1 130px;min-width:0}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 
@@ -89,10 +97,10 @@ h1{font-family:var(--font-display);font-weight:700;font-size:1.9rem;margin:0;tex
       <h1 id="title"><img src="mark.png" alt="" style="width:1.3em;height:1.3em;vertical-align:-.25em;margin-inline-end:.4em;border-radius:6px">تأكيد أوردرات الدفع عند الاستلام</h1>
       <p class="sub" id="subtitle">الأوردرات المفتوحة اللي لسه ماتشحنتش. ابعت للعميل على واتساب، وسجّل رده هنا.</p>
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="index.html" style="text-decoration:none">🏠 الرئيسية</a><a class="btn" href="invoice.html" style="text-decoration:none">🧾 فاتورة جملة</a><button class="btn" id="refresh" type="button">↻ تحديث</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn wide-only" href="index.html" style="text-decoration:none">🏠 الرئيسية</a><a class="btn wide-only" href="invoice.html" style="text-decoration:none">🧾 فاتورة جملة</a><button class="btn" id="refresh" type="button" aria-label="تحديث">↻<span class="wide-only"> تحديث</span></button></div>
   </header>
 
-  <div class="views" role="group" aria-label="القسم">
+  <div class="views wide-only" role="group" aria-label="القسم">
     <button class="view" id="v-confirm" type="button" aria-pressed="true">📦 تأكيد الأوردرات</button>
     <button class="view" id="v-thanks" type="button" aria-pressed="false">⭐ شكر وتقييم</button>
     <button class="view" id="v-cart" type="button" aria-pressed="false">🛒 سلات متروكة</button>
@@ -218,7 +226,7 @@ function thanksMessage(o){
 function setView(v){
   view = v;
   Object.keys(VIEWS).forEach(k => $("#v-" + k).setAttribute("aria-pressed", String(v === k)));
-  $("#title").textContent = VIEWS[v].title;
+  $("#title").lastChild.textContent = VIEWS[v].title; // lastChild: keep the logo in the heading
   $("#subtitle").textContent = VIEWS[v].sub;
   $("#legend").hidden = v !== "confirm";
   $("#offerBox").hidden = v !== "cart";
@@ -515,9 +523,9 @@ async function load(){
 }
 
 $("#refresh").onclick = () => { loaded[view] = false; load(); };
-$("#v-confirm").onclick = () => setView("confirm");
-$("#v-thanks").onclick = () => setView("thanks");
-$("#v-cart").onclick = () => setView("cart");
+// the hash is the current section, so the bottom bar, the buttons and a page refresh all agree
+Object.keys(VIEWS).forEach(k => $("#v-" + k).onclick = () => { location.hash = k; });
+addEventListener("hashchange", () => { const k = location.hash.slice(1) || "confirm"; if (VIEWS[k] && k !== view) setView(k); });
 /* Default offer is built into the page so every device gets it; a device's own edit (even clearing it) overrides. */
 const DEFAULT_OFFER = "🎁 وهدية ترحيب مخصوص ليك: خصم 10% على أوردرك، وهيتطبّق لوحده أول ما تفتح اللينك اللي فوق 👆\nولو احتجته، ده الكود:\n*WELCOME10*\nالعرض لفترة محدودة، فمتفوّتهوش 😉";
 /* v2 key: the old one-line offer saved on devices would hide the new default */
@@ -525,7 +533,7 @@ $("#offer").value = localStorage.getItem("cartOffer2") ?? DEFAULT_OFFER;
 $("#offer").oninput = () => { localStorage.setItem("cartOffer2", $("#offer").value); if (view === "cart") render(); };
 // the dashboard links straight to a section: orders.html#thanks / #cart
 const startView = location.hash.slice(1);
-if (VIEWS[startView] && startView !== view){ view = startView; setView(startView); } else { renderTabs(); load(); }
+if (VIEWS[startView] && startView !== view) setView(startView); else { renderTabs(); load(); }
 </script>
-
+<script src="nav.js"></script>
 </body></html>

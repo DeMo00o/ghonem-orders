@@ -29,23 +29,31 @@ h2{margin:0 0 10px;font-size:1.05rem;color:var(--muted);font-weight:500}
 .bar{display:grid;grid-template-columns:7.5em 1fr auto;gap:8px;align-items:center;font-size:.9rem}
 .bar .t{height:10px;border-radius:5px;background:var(--line);overflow:hidden}.bar .t span{display:block;height:100%;background:var(--accent);border-radius:5px}
 .bar .lab{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#top .bar{grid-template-columns:1fr auto;gap:2px 8px}#top .lab{grid-column:1/-1;white-space:normal}
 table{width:100%;border-collapse:collapse;font-size:.9rem}
 th,td{padding:7px 6px;text-align:right;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:500}
 td.num,th.num{text-align:left;font-variant-numeric:tabular-nums}
 tr.today td{color:var(--accent);font-weight:700}
 .note{background:var(--card);border:1px dashed var(--line);border-radius:12px;padding:12px;color:var(--muted)}.note.err{border-color:var(--bad);color:var(--bad)}
 .muted{color:var(--muted)}
+@media (max-width:700px){
+  .wrap{padding-top:14px;gap:14px}
+  header{flex-wrap:nowrap}h1{font-size:1.35rem}h1 img{width:34px}
+  .kpis{grid-template-columns:1fr 1fr;gap:8px}.kpi{padding:12px}.kpi .v{font-size:1.45rem}
+  .grid2{grid-template-columns:minmax(0,1fr)}.panel{padding:14px}
+  .todo .btn{padding:8px 12px}
+}
 </style></head><body>
 <div class="wrap">
   <header>
     <div><h1><img src="mark.png" alt="">GG dashboard</h1><div class="date" id="date"></div></div>
     <nav>
-      <a class="btn main" href="orders.html">📦 تأكيد الأوردرات</a>
-      <a class="btn" href="orders.html#thanks">⭐ رسايل الشكر</a>
-      <a class="btn" href="orders.html#cart">🛒 السلات المتروكة</a>
-      <a class="btn" href="invoice.html">🧾 فاتورة جملة</a>
-      <a class="btn" href="links.html" target="_blank" rel="noopener">🔗 صفحة الروابط</a>
-      <button class="btn" id="refresh" type="button">↻ تحديث</button>
+      <a class="btn main wide-only" href="orders.html">📦 تأكيد الأوردرات</a>
+      <a class="btn wide-only" href="orders.html#thanks">⭐ رسايل الشكر</a>
+      <a class="btn wide-only" href="orders.html#cart">🛒 السلات المتروكة</a>
+      <a class="btn wide-only" href="invoice.html">🧾 فاتورة جملة</a>
+      <a class="btn" href="links.html" target="_blank" rel="noopener" aria-label="صفحة الروابط">🔗<span class="wide-only"> صفحة الروابط</span></a>
+      <button class="btn" id="refresh" type="button" aria-label="تحديث">↻<span class="wide-only"> تحديث</span></button>
     </nav>
   </header>
 
@@ -65,11 +73,12 @@ tr.today td{color:var(--accent);font-weight:700}
 </div>
 
 <script src="api.js"></script>
+<script src="nav.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const SRC = { facebook: "فيسبوك", instagram: "انستجرام", google: "جوجل", bing: "بينج", tiktok: "تيك توك", whatsapp: "واتساب" };
 const srcName = r => r.referrer_name ? (SRC[String(r.referrer_name).toLowerCase()] || r.referrer_name) : ({ direct: "دخول مباشر", search: "بحث", email: "إيميل", social: "سوشيال" }[r.referrer_source] || r.referrer_source || "غير معروف");
-const dayName = d => new Date(d + "T12:00:00").toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "numeric" });
+const dayName = d => new Date(d + "T12:00:00").toLocaleDateString("ar-EG", { weekday: "long" }) + " " + (+d.slice(8)) + "/" + (+d.slice(5, 7));
 
 function kpi(label, today, yesterday, fmt = fmtInt, hi = false){
   const c = h("div", "kpi" + (hi ? " hi" : ""));
@@ -88,7 +97,7 @@ const OPEN = `{ orders(first: 100, query: "status:open fulfillment_status:unfulf
 
 async function load(){
   const note = $("note"); note.className = "note"; note.hidden = false; note.textContent = "بيحمّل بيانات النهارده…";
-  $("date").textContent = new Date().toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  $("date").textContent = new Date().toLocaleDateString("ar-EG-u-nu-latn", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const [sess, sales, src, top, open] = await Promise.allSettled([
     shopifyql("FROM sessions SHOW online_store_visitors, sessions_with_cart_additions, sessions_that_reached_checkout, conversion_rate TIMESERIES day SINCE -6d UNTIL today"),
     shopifyql("FROM sales SHOW orders, total_sales TIMESERIES day SINCE -6d UNTIL today"),
