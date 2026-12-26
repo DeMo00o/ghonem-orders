@@ -67,7 +67,7 @@ table.items{width:100%;border-collapse:collapse}
 </style></head><body>
 
 <div class="form">
-  <h1><img src="mark.png" alt="">فاتورة جملة <small style="font-size:.8rem;font-weight:400;margin-inline-start:auto"><a href="./">↩ الأوردرات</a></small></h1>
+  <h1><img src="mark.png" alt="">فاتورة جملة <small style="font-size:.8rem;font-weight:400;margin-inline-start:auto"><a href="index.html">↩ الرئيسية</a></small></h1>
   <fieldset><legend>العميل</legend>
     <div class="grid">
       <label>الاسم<input id="c-name" placeholder="كنوز"></label>
@@ -77,7 +77,7 @@ table.items{width:100%;border-collapse:collapse}
     </div>
   </fieldset>
   <fieldset><legend>المنتجات</legend>
-    <div id="rows" style="display:grid;gap:6px"></div><datalist id="catalog"></datalist>
+    <div id="rows" style="display:grid;gap:6px"></div>
     <div><button type="button" id="add">＋ منتج</button></div>
   </fieldset>
   <fieldset><legend>الخصم والدفع</legend>
@@ -138,7 +138,6 @@ const newNo = () => String(Math.floor(Math.random() * 1e7)).padStart(7, "0");
 let invNo = newNo();
 /* Wholesale price list (products.js). Picking a name fills its price; the price field stays editable. */
 const CATALOG = window.PRODUCTS || [];
-$("catalog").replaceChildren(...CATALOG.map(p => { const o = document.createElement("option"); o.value = p.name; o.label = p.price + " ج.م"; return o; }));
 
 /* Pure money math, so it can be checked on its own. */
 function calc(lines, dType, dVal, paid){
@@ -151,12 +150,21 @@ function calc(lines, dType, dVal, paid){
 
 function addRow(){
   const r = document.createElement("div"); r.className = "row";
-  r.innerHTML = `<label>المنتج<input data-k="desc" list="catalog" placeholder="اختار أو اكتب المنتج"></label><label>الكود<input data-k="sku" placeholder="GG-005"></label><label>الكمية<input data-k="qty" type="number" min="0" inputmode="numeric" value="1"></label><label>سعر القطعة<input data-k="price" type="number" min="0" step="0.01" inputmode="decimal"></label><button type="button" aria-label="حذف المنتج">✕</button>`;
+  // With the price list: pick from a dropdown (code + price fill in, only quantity is typed). Without it: free text.
+  const pick = CATALOG.length
+    ? `<select data-k="desc"><option value="">اختار المنتج…</option>${CATALOG.map(p => `<option>${p.name}</option>`).join("")}<option value="__other">✏️ منتج تاني (اكتبه)</option></select>`
+    : `<input data-k="desc" placeholder="اسم المنتج">`;
+  r.innerHTML = `<label>المنتج${pick}</label><label>الكود<input data-k="sku" placeholder="GG-001"></label><label>الكمية<input data-k="qty" type="number" min="0" inputmode="numeric" value="1"></label><label>سعر القطعة<input data-k="price" type="number" min="0" step="0.01" inputmode="decimal"></label><button type="button" aria-label="حذف المنتج">✕</button>`;
   r.querySelector("button").onclick = () => { r.remove(); render(); };
-  const desc = r.querySelector("[data-k=desc]"), price = r.querySelector("[data-k=price]");
-  desc.addEventListener("input", () => { const p = CATALOG.find(c => c.name === desc.value.trim()); if (p){ price.value = p.price; r.querySelector("[data-k=sku]").value = p.sku || ""; } });
+  const desc = r.querySelector("[data-k=desc]"), price = r.querySelector("[data-k=price]"), qty = r.querySelector("[data-k=qty]");
+  desc.addEventListener("change", () => {
+    if (desc.value === "__other"){ const t = document.createElement("input"); t.dataset.k = "desc"; t.placeholder = "اسم المنتج"; desc.replaceWith(t); t.focus(); return; }
+    const p = CATALOG.find(c => c.name === desc.value);
+    if (p){ price.value = p.price; r.querySelector("[data-k=sku]").value = p.sku || ""; qty.focus(); qty.select(); }
+    render();
+  });
   $("rows").append(r);
-  r.querySelector("input").focus();
+  desc.focus();
 }
 function lines(){
   return [...$("rows").children].map(r => {
