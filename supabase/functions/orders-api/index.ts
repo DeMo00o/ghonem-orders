@@ -81,25 +81,36 @@ async function productsGet() {
   return r.ok ? json({ products: await r.json() }) : json({ error: "db " + r.status }, 502);
 }
 
-/* Read-only Bosta delivery search. Only these filter keys pass through. */
+/* Read-only list of Bosta shipments. Only these filter keys pass through, and only the fields the report uses come back.
+   data.deliveries and the field names are from Bosta's own WooCommerce plugin; pageNumber/pageLimit are from their PHP SDK. */
 async function bostaSearch(p: any) {
   const key = Deno.env.get("BOSTA_API_KEY");
   if (!key) return json({ error: "bosta_not_configured" }, 400);
   const out: Record<string, unknown> = {};
   if (Array.isArray(p?.stateCodes) && p.stateCodes.every((s: unknown) => /^\d{2,3}$/.test(String(s)))) out.stateCodes = p.stateCodes.map(String);
-  for (const k of ["pageNumber", "pageLimit"]) if (Number.isInteger(p?.[k]) && p[k] > 0 && p[k] <= 500) out[k] = p[k];
-  for (const k of ["createdAtStart", "createdAtEnd", "type", "businessReference"]) if (typeof p?.[k] === "string" && p[k].length < 40) out[k] = p[k];
-  const r = await fetch("https://app.bosta.co/api/v2/deliveries/search", {
-    method: "POST", headers: { Authorization: key, "content-type": "application/json" }, body: JSON.stringify(out),
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.success === false) {
-    console.error("bosta error", r.status, JSON.stringify(j).slice(0, 400));
-    return json({ error: "Bosta: " + (j.message ?? r.status) }, r.status === 401 ? 400 : 502);
+  for (const k of ["pageNumber", "pageLimit"]) if (Number.isInteger(p?.[k]) && p[k] >= 0 && p[k] <= 500) out[k] = p[k];
+  try {
+    const r = await fetch("https://app.bosta.co/api/v2/deliveries/search", {
+      method: "POST", headers: { Authorization: key, "content-type": "application/json" }, body: JSON.stringify(out),
+    });
+    const j = await r.json().catch(() => ({}));
+    const list = j.data?.deliveries;
+    if (!r.ok || !Array.isArray(list)) {
+      // key names only: the values are customers' personal data
+      console.error("bosta error", r.status, String(j.message ?? "").slice(0, 200), "data keys:", Object.keys(j.data ?? {}).join(","));
+      return json({ error: "Bosta: " + (j.message ?? r.status) }, r.status >= 500 ? 502 : 400);
+    }
+    if (!out.pageNumber) console.log("bosta ok", list.length, "data keys:", Object.keys(j.data).join(","), "| item keys:", Object.keys(list[0] ?? {}).join(","));
+    return json({ deliveries: list.map((d: any) => ({
+      tracking: String(d.trackingNumber ?? ""), reference: String(d.businessReference ?? ""), createdAt: d.createdAt ?? null,
+      state: Number(d.state?.code ?? d.state) || 0, type: String(d.type?.value ?? d.type ?? ""), cod: Number(d.cod) || 0, fees: Number(d.shipmentFees) || 0,
+      name: d.receiver?.fullName ?? [d.receiver?.firstName, d.receiver?.lastName].filter(Boolean).join(" "), phone: d.receiver?.phone ?? "",
+      city: d.dropOffAddress?.city?.name ?? "", items: d.specs?.packageDetails?.description ?? "",
+    })) });
+  } catch (e) {
+    console.error("bosta error", (e as Error).message);
+    return json({ error: "Bosta: " + (e as Error).message }, 502);
   }
-  // shape of the list isn't documented; log keys so it can be checked in the function logs
-  console.log("bosta ok", JSON.stringify(out), Object.keys(j.data ?? {}).join(","));
-  return json(j.data ?? {});
 }
 
 Deno.serve(async (req) => {

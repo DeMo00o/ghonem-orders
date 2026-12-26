@@ -4,7 +4,7 @@
 <style>
 /* Layout: month picker + export, summary cards, expenses next to sources, then delivered/returned order lists (cards on phones) */
 :root{--bg:#12121F;--card:#1B1B2C;--line:#2C2C40;--fg:#F5F2EE;--muted:#A3A3B5;--accent:#F28E31;--ok:#7FD3A0;--bad:#F29A8E;color-scheme:dark}
-*{box-sizing:border-box}
+*{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--fg);font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif;font-size:15px;line-height:1.55}
 .wrap{max-width:1040px;margin:0 auto;padding:20px max(16px,env(safe-area-inset-right)) 60px max(16px,env(safe-area-inset-left));display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 header,.tools{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
@@ -50,6 +50,7 @@ td.amt{font-weight:700;white-space:nowrap}td.ph{direction:ltr;text-align:right;w
     <select id="month" aria-label="الشهر"></select>
     <button class="btn main" id="xlsx" type="button" disabled>⬇️ نزّل شيت Excel</button>
   </div>
+  <div class="small muted">نزّل الشيت أول ما الشهر يخلص واحتفظ بيه: Shopify بيدّي التطبيق أوردرات آخر 60 يوم بس.</div>
   <div id="note" class="note" role="status"></div>
 
   <div class="kpis" id="kpis"></div>
@@ -57,6 +58,7 @@ td.amt{font-weight:700;white-space:nowrap}td.ph{direction:ltr;text-align:right;w
 
   <div class="grid2">
     <section class="panel"><h2>مصاريف الشهر</h2><div id="exps"></div>
+      <button class="btn small" id="fees" type="button" hidden style="margin-bottom:8px"></button>
       <div class="tools"><button class="btn" id="addExp" type="button">＋ مصروف</button><span class="small muted" id="saved" role="status"></span></div></section>
     <section class="panel"><h2>الأوردرات اللي وصلت جت منين</h2><div id="sources"></div></section>
   </div>
@@ -76,8 +78,6 @@ td.amt{font-weight:700;white-space:nowrap}td.ph{direction:ltr;text-align:right;w
 <script>
 const $ = id => document.getElementById(id);
 const r2 = n => Math.round(n * 100) / 100, sum = a => r2(a.reduce((s, x) => s + x, 0));
-const amount = m => Number(m?.shopMoney?.amount || 0);
-const cairoDay = iso => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso)); // 2026-11-30
 const DEFAULT_EXPENSES = ["Bosta Fees", "Marketing", "Material", "Factory"]; // same lines as the owner's old monthly sheet
 
 /* ---------- order rules ---------- */
@@ -114,36 +114,69 @@ function toRow(o){
 }
 
 /* ---------- loading ---------- */
-const ORDERS = (from, to, after) => `{ orders(first: 50${after ? `, after: ${JSON.stringify(after)}` : ""}, sortKey: CREATED_AT, query: "created_at:>='${from}' created_at:<'${to}'") { pageInfo { hasNextPage endCursor } nodes { name createdAt cancelledAt tags sourceName paymentGatewayNames totalPriceSet { shopMoney { amount } } totalReceivedSet { shopMoney { amount } } totalRefundedSet { shopMoney { amount } } customer { displayName } shippingAddress { name phone province } lineItems(first: 20) { nodes { title quantity variantTitle } } fulfillments { displayStatus } customerJourneySummary { firstVisit { source utmParameters { source medium } } } } } }`;
-async function fetchMonth(month){
-  // ask for a day extra on both sides, then keep the month by Cairo date (summer time makes a fixed offset wrong)
-  const [y, m] = month.split("-").map(Number), iso = t => new Date(t).toISOString();
-  const from = iso(Date.UTC(y, m - 1, 1) - 864e5), to = iso(Date.UTC(y, m, 1) + 864e5), all = [];
-  for (let after = null, page = 0; page < 40; page++){
-    const c = (await shopify(ORDERS(from, to, after))).orders;
-    all.push(...c.nodes);
-    if (!c.pageInfo.hasNextPage) return all.filter(o => cairoDay(o.createdAt).startsWith(month));
-    after = c.pageInfo.endCursor;
+const DAY = 864e5;
+const FIELDS = "name createdAt cancelledAt tags sourceName paymentGatewayNames totalPriceSet { shopMoney { amount } } totalReceivedSet { shopMoney { amount } } totalRefundedSet { shopMoney { amount } } customer { displayName } shippingAddress { name phone province } lineItems(first: 20) { nodes { title quantity variantTitle } } fulfillments { displayStatus trackingInfo { number } } customerJourneySummary { firstVisit { source utmParameters { source medium } } }";
+/* The month's orders plus the 15 days before it: a parcel Bosta got this month can belong to an older order. */
+function fetchAround(m){ const [y, mo] = m.split("-").map(Number); return fetchOrders(Date.UTC(y, mo - 1, 1) - 15 * DAY, Date.UTC(y, mo, 1) + DAY, FIELDS); }
+const inMonth = (m, t) => cairoDay(t).startsWith(m);
+
+/* Delivered (45) and returned (46) Bosta shipments, back to the start of the month. */
+async function fetchBosta(m){
+  const seen = new Map();
+  for (let p = 0, idle = 0; p < 60 && idle < 2; p++){ // pages may count from 0 or 1, so one repeated or refused page is normal
+    let l = [];
+    try { l = (await api({ action: "bosta_search", params: { stateCodes: ["45", "46"], pageNumber: p, pageLimit: 50 } })).deliveries; }
+    catch (e) { if (p || e.code !== "rejected") throw e; }
+    const fresh = l.filter(d => !seen.has(d.tracking));
+    fresh.forEach(d => seen.set(d.tracking, d));
+    idle = fresh.length ? 0 : idle + 1;
+    if (l.length && l.every(d => cairoDay(d.createdAt) < m + "-01")) break; // newest first: the rest is older
   }
-  throw { code: "rejected", message: "أوردرات الشهر أكتر من 2000، التقرير مش هيبقى كامل." };
+  return [...seen.values()];
+}
+/* Rows for the shipments that never were Shopify orders. Bosta doesn't document paging, so first prove the list is complete:
+   it must contain the shipments Shopify already knows were delivered. Otherwise throw instead of showing wrong totals. */
+function bostaOnly(m, orders, list){
+  const got = new Set(list.map(d => d.tracking)), tracks = o => (o.fulfillments || []).flatMap(f => (f.trackingInfo || []).map(t => t.number)).filter(Boolean);
+  const known = orders.filter(o => inMonth(m, o.createdAt) && o.fulfillments.some(f => f.displayStatus === "DELIVERED") && tracks(o).length);
+  const missing = known.filter(o => !tracks(o).some(t => got.has(t)));
+  if (known.length < 3 || missing.length > known.length * .05) throw { code: "bosta_incomplete" };
+  const shop = new Set(orders.flatMap(tracks));
+  return list.filter(d => inMonth(m, d.createdAt) && !shop.has(d.tracking) && !/\d{3,}GG/i.test(d.reference) && !/exchange|customer.?return|cash/i.test(d.type)) // exchanges and pickups are not sales
+    .map(d => ({ kind: d.state === 45 ? "delivered" : "returned", name: "بوسطة " + d.tracking, day: cairoDay(d.createdAt), customer: d.name, phone: d.phone, items: d.items, place: d.city, pay: d.cod > 0 ? "COD" : "Online", source: "بوسطة (برّه Shopify)", amount: r2(d.cod), refunded: 0 }));
 }
 
-let month = "", data = [], expenses = [], list = "delivered", ready = false;
+let month = "", data = [], expenses = [], list = "delivered", ready = false, bostaFees = 0;
 const of = kind => data.filter(r => r.kind === kind);
 const collected = () => sum(of("delivered").map(r => r.amount));
 const spent = () => sum(expenses.map(e => e.amount));
 
 async function load(){
   const m = month = $("month").value, note = $("note");
-  data = []; expenses = []; ready = false; $("xlsx").disabled = true; $("saved").textContent = "";
+  data = []; expenses = []; ready = false; bostaFees = 0; $("xlsx").disabled = true; $("saved").textContent = "";
   note.hidden = false; note.className = "note"; note.textContent = "بيجمّع أوردرات الشهر من Shopify…"; render();
   try {
-    const [orders, exp] = await Promise.all([fetchMonth(m), api({ action: "expenses_get", month: m })]);
+    const [orders, exp] = await Promise.all([fetchAround(m), api({ action: "expenses_get", month: m })]);
     if (m !== month) return; // another month was picked meanwhile
-    data = orders.map(toRow);
+    data = orders.filter(o => inMonth(m, o.createdAt)).map(toRow);
     expenses = exp.items.length ? exp.items : DEFAULT_EXPENSES.map(name => ({ name, amount: 0 }));
-    ready = true; $("xlsx").disabled = false;
-    note.textContent = "الأرقام دي لأوردرات Shopify بس. الأوردرات اللي اتشحنت من بوسطة على طول من غير Shopify لسه مش محسوبة هنا.";
+    ready = true; note.textContent = "بيجيب شحنات بوسطة…"; render(); renderExpenses();
+    let msg, bad = false;
+    try {
+      const shipped = await fetchBosta(m), extra = bostaOnly(m, orders, shipped);
+      if (m !== month) return;
+      bostaFees = sum(shipped.filter(d => inMonth(m, d.createdAt)).map(d => d.fees));
+      data = [...data, ...extra].sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : 0);
+      msg = `أوردرات Shopify وبوسطة مع بعض. منهم ${extra.length} من بوسطة مش موجودين على Shopify.`;
+    } catch (e) {
+      if (m !== month) return;
+      bad = e.code !== "not_configured";
+      msg = "الأرقام دي لأوردرات Shopify بس. " + (!bad ? "الأوردرات اللي اتشحنت من بوسطة على طول هتظهر هنا لما تتوصل بوسطة."
+        : e.code === "bosta_incomplete" ? "قايمة بوسطة طلعت ناقصة، فماضفتهاش عشان الإجمالي مايبقاش غلط." : "شحنات بوسطة ماحمّلتش: " + apiErrorText(e));
+    }
+    const limit = cairoDay(Date.now() - 60 * DAY); // Shopify's cut-off for apps
+    if (limit > m + "-01"){ bad = true; msg = `الشهر ده ناقص: الأوردرات اللي قبل ${shortDay(limit)} مش ظاهرة، لأن Shopify بيدّي آخر 60 يوم بس. ` + msg; }
+    $("xlsx").disabled = false; note.className = "note" + (bad ? " err" : ""); note.textContent = msg;
   } catch (e) {
     if (m !== month) return;
     note.className = "note err"; note.textContent = apiErrorText(e);
@@ -162,6 +195,9 @@ function saveExpenses(){
 }
 function renderExpenses(){
   $("addExp").disabled = !ready;
+  const line = expenses.find(e => /bosta|بوسطة/i.test(e.name)), fee = $("fees");
+  fee.hidden = !bostaFees || line?.amount === bostaFees; fee.textContent = `🚚 رسوم بوسطة للشهر ${fmtMoney(bostaFees)}: دوس تضيفها`;
+  fee.onclick = () => { if (line) line.amount = bostaFees; else expenses.push({ name: "Bosta Fees", amount: bostaFees }); render(); renderExpenses(); saveExpenses(); };
   $("exps").replaceChildren(...expenses.map(e => {
     const d = h("div", "exp"), n = h("input"), a = h("input"), x = h("button", "btn", "✕");
     n.value = e.name; n.placeholder = "اسم المصروف"; n.maxLength = 80; n.setAttribute("aria-label", "اسم المصروف");
@@ -226,9 +262,9 @@ $("xlsx").onclick = () => {
 };
 
 /* ---------- start ---------- */
-{ // last 12 months, newest first
-  const [y, m] = cairoDay(Date.now()).split("-").map(Number);
-  for (let i = 0; i < 12; i++){ const d = new Date(Date.UTC(y, m - 1 - i, 1)), o = h("option", null, d.toLocaleDateString("ar-EG-u-nu-latn", { month: "long", year: "numeric", timeZone: "UTC" })); o.value = d.toISOString().slice(0, 7); $("month").append(o); }
+{ // newest first, back to the last month Shopify still shows part of
+  const [y, m] = cairoDay(Date.now()).split("-").map(Number), oldest = cairoDay(Date.now() - 60 * DAY).slice(0, 7);
+  for (let i = 0; i < 4; i++){ const d = new Date(Date.UTC(y, m - 1 - i, 1)); if (d.toISOString().slice(0, 7) < oldest) break; const o = h("option", null, d.toLocaleDateString("ar-EG-u-nu-latn", { month: "long", year: "numeric", timeZone: "UTC" })); o.value = d.toISOString().slice(0, 7); $("month").append(o); }
 }
 $("month").onchange = load;
 $("addExp").onclick = () => { expenses.push({ name: "", amount: 0 }); renderExpenses(); $("exps").lastChild.querySelector("input").focus(); };

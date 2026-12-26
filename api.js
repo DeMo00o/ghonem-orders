@@ -32,6 +32,21 @@ async function shopifyql(q){
   return (r && r.tableData && r.tableData.rows) || [];
 }
 
+const cairoDay = t => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(t)); // 2026-11-30
+const amount = m => Number(m?.shopMoney?.amount || 0);
+
+/* Every order created between two dates (Date or ms), oldest first. Shopify gives apps the last 60 days only. */
+async function fetchOrders(from, to, fields){
+  const all = [], iso = t => new Date(t).toISOString();
+  for (let after = "", page = 0; page < 40; page++){
+    const c = (await shopify(`{ orders(first: 50${after ? ", after: " + JSON.stringify(after) : ""}, sortKey: CREATED_AT, query: "created_at:>='${iso(from)}' created_at:<'${iso(to)}'") { pageInfo { hasNextPage endCursor } nodes { ${fields} } } }`)).orders;
+    all.push(...c.nodes);
+    if (!c.pageInfo.hasNextPage) return all;
+    after = c.pageInfo.endCursor;
+  }
+  throw { code: "rejected", message: "الأوردرات أكتر من 2000، الأرقام مش هتبقى كاملة." };
+}
+
 function apiErrorText(e){
   switch (e && e.code){
     case "bad_password": return "الباسورد غلط أو اتغيّر. اعمل تحديث للصفحة ودخّله تاني.";

@@ -68,7 +68,7 @@ tr.today td{color:var(--accent);font-weight:700}
   </div>
 
   <div class="grid2">
-    <section class="panel"><h2>آخر 7 أيام</h2><table><thead><tr><th>اليوم</th><th class="num">زوار</th><th class="num">أوردرات</th><th class="num">مبيعات</th></tr></thead><tbody id="week"></tbody></table></section>
+    <section class="panel"><h2>آخر 7 أيام</h2><table><thead><tr><th>اليوم</th><th class="num">زوار</th><th class="num">أوردرات</th><th class="num">قيمتها</th></tr></thead><tbody id="week"></tbody></table></section>
     <section class="panel"><h2>أكتر المنتجات مبيعًا (آخر 30 يوم)</h2><div class="bars" id="top"></div></section>
   </div>
 </div>
@@ -83,6 +83,7 @@ const dayName = d => new Date(d + "T12:00:00").toLocaleDateString("ar-EG", { wee
 
 function kpi(label, today, yesterday, fmt = fmtInt, hi = false){
   const c = h("div", "kpi" + (hi ? " hi" : ""));
+  if (today == null){ c.append(h("div", "k", label), h("div", "v", "—"), h("div", "d", "مستني تفعيل التحليلات")); return c; } // unknown is not zero
   c.append(h("div", "k", label), h("div", "v", fmt(today)));
   const d = h("div", "d", "امبارح: " + fmt(yesterday) + " ");
   if (yesterday > 0){ const p = Math.round((today - yesterday) / yesterday * 100); d.append(h("b", p >= 0 ? "up" : "down", (p >= 0 ? "▲ " : "▼ ") + Math.abs(p) + "%")); }
@@ -99,39 +100,45 @@ const OPEN = `{ orders(first: 100, query: "status:open fulfillment_status:unfulf
 async function load(){
   const note = $("note"); note.className = "note"; note.hidden = false; note.textContent = "بيحمّل بيانات النهارده…";
   $("date").textContent = new Date().toLocaleDateString("ar-EG-u-nu-latn", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  const [sess, sales, src, top, open] = await Promise.allSettled([
+  const DAY = 864e5, now = Date.now();
+  const [sess, src, sold, open] = await Promise.allSettled([
     shopifyql("FROM sessions SHOW online_store_visitors, sessions_with_cart_additions, sessions_that_reached_checkout, conversion_rate TIMESERIES day SINCE -6d UNTIL today"),
-    shopifyql("FROM sales SHOW orders, total_sales TIMESERIES day SINCE -6d UNTIL today"),
     shopifyql("FROM sessions SHOW sessions GROUP BY referrer_source, referrer_name DURING today ORDER BY sessions DESC LIMIT 6"),
-    shopifyql("FROM sales SHOW net_items_sold, total_sales GROUP BY product_title SINCE -30d UNTIL today ORDER BY net_items_sold DESC LIMIT 6"),
+    fetchOrders(now - 30 * DAY, now + DAY, "createdAt cancelledAt currentTotalPriceSet { shopMoney { amount } } lineItems(first: 20) { nodes { title quantity discountedTotalSet { shopMoney { amount } } } }"),
     shopify(OPEN),
   ]);
-  const errs = [sess, sales, src, top, open].filter(x => x.status === "rejected").map(x => x.reason);
+  const errs = [sess, src, sold, open].filter(x => x.status === "rejected").map(x => x.reason);
   if (errs.some(e => e && e.code === "bad_password")){ note.className = "note err"; note.textContent = apiErrorText({ code: "bad_password" }); return; }
 
   // KPIs: last row = today, the one before = yesterday
-  const S = sess.status === "fulfilled" ? sess.value : [], O = sales.status === "fulfilled" ? sales.value : [];
-  const t = S.at(-1) || {}, y = S.at(-2) || {}, to = O.at(-1) || {}, yo = O.at(-2) || {};
+  const visits = sess.status === "fulfilled" ? Object.fromEntries(sess.value.map(r => [r.day, r])) : null;
+  const live = sold.status === "fulfilled" ? sold.value.filter(o => !o.cancelledAt) : null; // cancelled orders are not sales
+  const days = [0, 1, 2, 3, 4, 5, 6].map(i => cairoDay(now - i * DAY)), byDay = {};
+  for (const o of live || []){ const d = byDay[cairoDay(o.createdAt)] ??= { orders: 0, sales: 0 }; d.orders++; d.sales += amount(o.currentTotalPriceSet); }
+  const V = (d, k) => visits && (+visits[d]?.[k] || 0), O = (d, k) => live && (byDay[d]?.[k] || 0), [td, yd] = days;
   const pct = v => (Number(v) * 100).toFixed(1) + "%";
   $("kpis").replaceChildren(
-    kpi("زوار الموقع", +t.online_store_visitors || 0, +y.online_store_visitors || 0, fmtInt, true),
-    kpi("ضافوا للسلة", +t.sessions_with_cart_additions || 0, +y.sessions_with_cart_additions || 0),
-    kpi("وصلوا لصفحة الدفع", +t.sessions_that_reached_checkout || 0, +y.sessions_that_reached_checkout || 0),
-    kpi("أوردرات", +to.orders || 0, +yo.orders || 0),
-    kpi("مبيعات", +to.total_sales || 0, +yo.total_sales || 0, fmtMoney),
-    kpi("نسبة التحويل", +t.conversion_rate || 0, +y.conversion_rate || 0, pct),
+    kpi("زوار الموقع", V(td, "online_store_visitors"), V(yd, "online_store_visitors"), fmtInt, true),
+    kpi("أوردرات", O(td, "orders"), O(yd, "orders")),
+    kpi("قيمة الأوردرات", O(td, "sales"), O(yd, "sales"), fmtMoney),
+    kpi("ضافوا للسلة", V(td, "sessions_with_cart_additions"), V(yd, "sessions_with_cart_additions")),
+    kpi("وصلوا لصفحة الدفع", V(td, "sessions_that_reached_checkout"), V(yd, "sessions_that_reached_checkout")),
+    kpi("نسبة التحويل", V(td, "conversion_rate"), V(yd, "conversion_rate"), pct),
   );
 
   // 7 days, newest first
-  const byDay = Object.fromEntries(O.map(r => [r.day, r]));
-  $("week").replaceChildren(...S.slice().reverse().map((r, i) => {
-    const tr = h("tr", i === 0 ? "today" : ""), o = byDay[r.day] || {};
-    tr.append(h("td", null, i === 0 ? "النهارده" : dayName(r.day)), h("td", "num", fmtInt(r.online_store_visitors)), h("td", "num", fmtInt(o.orders)), h("td", "num", fmtMoney(o.total_sales)));
+  const cell = (v, fmt) => h("td", "num", v == null ? "—" : fmt(v));
+  $("week").replaceChildren(...days.map((d, i) => {
+    const tr = h("tr", i === 0 ? "today" : "");
+    tr.append(h("td", null, i === 0 ? "النهارده" : dayName(d)), cell(V(d, "online_store_visitors"), fmtInt), cell(O(d, "orders"), fmtInt), cell(O(d, "sales"), fmtMoney));
     return tr;
   }));
 
-  bars($("sources"), src.status === "fulfilled" ? src.value.map(r => [srcName(r), +r.sessions]) : []);
-  bars($("top"), top.status === "fulfilled" ? top.value.map(r => [r.product_title, +r.net_items_sold, `${fmtInt(r.net_items_sold)} قطعة · ${fmtMoney(r.total_sales)}`]) : []);
+  if (src.status === "fulfilled") bars($("sources"), src.value.map(r => [srcName(r), +r.sessions]));
+  else $("sources").replaceChildren(h("div", "muted", "مستني تفعيل التحليلات."));
+  const prod = {};
+  for (const o of live || []) for (const i of o.lineItems.nodes){ const p = prod[i.title] ??= { n: 0, v: 0 }; p.n += i.quantity; p.v += amount(i.discountedTotalSet); }
+  bars($("top"), Object.entries(prod).sort((a, b) => b[1].n - a[1].n || b[1].v - a[1].v).slice(0, 6).map(([name, p]) => [name, p.n, `${fmtInt(p.n)} قطعة · ${fmtMoney(p.v)}`]));
 
   const todo = $("todo"); todo.textContent = "";
   if (open.status === "fulfilled"){
@@ -143,7 +150,7 @@ async function load(){
   } else todo.append(h("div", "muted", apiErrorText(open.reason)));
 
   const scopeMissing = errs.some(e => /read_reports|access denied/i.test((e && e.message) || ""));
-  if (scopeMissing){ note.className = "note err"; note.textContent = "تحليلات الموقع (الزوار والمبيعات) لسه مش متفعّلة: محتاجة موافقة على صلاحية التقارير في Shopify."; }
+  if (scopeMissing){ note.className = "note err"; note.textContent = "أرقام الزوار لسه مش متفعّلة: محتاجة موافقتك على صلاحية التقارير في Shopify. الأوردرات والمبيعات شغالة عادي."; }
   else if (errs.length){ note.className = "note err"; note.textContent = "جزء من البيانات ماحمّلش: " + apiErrorText(errs[0]); }
   else note.hidden = true;
 }
