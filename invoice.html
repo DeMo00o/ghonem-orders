@@ -156,7 +156,7 @@ function addRow(){
   r.innerHTML = `<label>المنتج<input data-k="desc" list="catalog" placeholder="اختار أو اكتب المنتج"></label><label>الكود<input data-k="sku" placeholder="GG-005"></label><label>الكمية<input data-k="qty" type="number" min="0" inputmode="numeric" value="1"></label><label>سعر القطعة<input data-k="price" type="number" min="0" step="0.01" inputmode="decimal"></label><button type="button" aria-label="حذف المنتج">✕</button>`;
   r.querySelector("button").onclick = () => { r.remove(); render(); };
   const desc = r.querySelector("[data-k=desc]"), price = r.querySelector("[data-k=price]");
-  desc.addEventListener("input", () => { const p = CATALOG.find(c => c.name === desc.value.trim()); if (p){ price.value = p.price; price.dataset.auto = "1"; } });
+  desc.addEventListener("input", () => { const p = CATALOG.find(c => c.name === desc.value.trim()); if (p){ price.value = p.price; r.querySelector("[data-k=sku]").value = p.sku || ""; } });
   $("rows").append(r);
   r.querySelector("input").focus();
 }
