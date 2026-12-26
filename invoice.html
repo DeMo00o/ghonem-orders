@@ -17,6 +17,7 @@ label{display:grid;gap:2px;font-size:.85rem;color:#A3A3B5}
 input,select{font:inherit;font-size:16px;padding:8px;border-radius:8px;border:1px solid #2C2C40;background:#1B1B2C;color:#F5F2EE;min-width:0;width:100%}
 .row{display:grid;grid-template-columns:2fr 1fr 75px 105px 40px;gap:6px;align-items:end}
 button{font:inherit;font-weight:700;border:0;border-radius:8px;padding:9px 14px;cursor:pointer;background:#2C2C40;color:#F5F2EE;min-height:40px}
+button[hidden]{display:none}button[disabled]{opacity:.5}
 button.main{background:var(--orange);color:var(--navy)}
 .actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .hint{color:#A3A3B5;font-size:.85rem}
@@ -82,7 +83,7 @@ table.items{width:100%;border-collapse:collapse}
   <h1><img src="mark.png" alt="">فاتورة جملة <small class="wide-only" style="font-size:.8rem;font-weight:400;margin-inline-start:auto"><a href="index.html">↩ الرئيسية</a></small></h1>
   <fieldset><legend>العميل</legend>
     <div class="grid">
-      <label class="full">الاسم<input id="c-name" placeholder="كنوز"></label>
+      <label class="full">الاسم (اختياري)<input id="c-name" placeholder="كنوز"></label>
       <label>موبايل<input id="c-phone" inputmode="tel" placeholder="01xxxxxxxxx"></label>
       <label>موبايل تاني<input placeholder="اختياري" id="c-phone2" inputmode="tel"></label>
       <label class="full">العنوان<input id="c-addr" placeholder="المطرية / الدقهلية"></label>
@@ -107,10 +108,10 @@ table.items{width:100%;border-collapse:collapse}
 برجاء فحص البضاعة عند الاستلام، ولا تُقبل أي شكوى بعد استلام الشحنة.
 البضاعة المباعة لا تُرد ولا تُستبدل إلا في حالة وجود عيب صناعة.</textarea>
   </fieldset>
-  <div class="savebar"><span>الصافي <b id="f-net"></b></span><button type="button" class="main" id="print">⬇️ حفظ PDF</button></div>
+  <div class="savebar"><span>الصافي <b id="f-net"></b></span><span class="actions"><button type="button" class="main" id="save">⬇️ حفظ PDF</button><button type="button" id="share" hidden>📤 ابعت</button></span></div>
+  <div class="hint" id="done" role="status"></div>
   <div class="actions">
     <button type="button" id="fresh">🆕 فاتورة جديدة</button>
-    <span class="hint">"حفظ PDF" بيفتح نافذة الطباعة: اختار <b>Save as PDF</b> وابعت الملف للعميل.</span>
   </div>
 </div>
 
@@ -123,7 +124,7 @@ table.items{width:100%;border-collapse:collapse}
     </div>
     <div class="title"><h2>فاتورة مبيعات</h2><div class="no">رقم الفاتورة <b id="p-no"></b></div></div>
     <div class="cards">
-      <div class="card"><h3>فاتورة إلى</h3><div class="big" id="p-name"></div><div id="p-phones" style="direction:ltr;text-align:right"></div><div id="p-addr"></div></div>
+      <div class="card" id="p-cust"><h3>فاتورة إلى</h3><div class="big" id="p-name"></div><div id="p-phones" style="direction:ltr;text-align:right"></div><div id="p-addr"></div></div>
       <div class="card"><h3>تفاصيل الفاتورة</h3><div class="kv"><span>التاريخ</span><span id="p-date"></span><span>عدد القطع</span><span id="p-count"></span><span>حالة الدفع</span><span id="p-status"></span></div></div>
     </div>
     <table class="items"><thead><tr><th class="idx">#</th><th>المنتج</th><th class="c">الكمية</th><th class="m">سعر القطعة</th><th class="m">الإجمالي</th></tr></thead><tbody id="p-items"></tbody></table>
@@ -144,6 +145,7 @@ table.items{width:100%;border-collapse:collapse}
 <script src="products.js"></script>
 <script src="api.js?v=3"></script>
 <script src="nav.js?v=3"></script>
+<script src="invoice-pdf.js?v=1"></script>
 <script>
 const $ = id => document.getElementById(id);
 const r2 = n => Math.round(n * 100) / 100;
@@ -214,7 +216,8 @@ function render(){
   $("f-net").textContent = money(t.net);
   $("p-status").replaceChildren(el("span", "pill " + st[0], st[1]));
   $("p-terms").replaceChildren(...$("terms").value.split("\n").map(s => s.trim()).filter(Boolean).map(s => el("li", null, s)));
-  document.title = `فاتورة ${invNo} - ${$("c-name").value || "عميل"}`; // becomes the PDF file name
+  $("p-cust").hidden = !["c-name", "c-phone", "c-phone2", "c-addr"].some(id => $(id).value.trim());
+  document.title = fileName(); // also the file name when printing with Ctrl+P
 }
 document.addEventListener("input", render);
 document.addEventListener("change", render);
@@ -225,10 +228,31 @@ $("fresh").onclick = () => {
   ["c-name", "c-phone", "c-phone2", "c-addr", "d-val", "paid"].forEach(id => { $(id).value = ""; });
   $("rows").replaceChildren(); addRow(); invNo = newNo(); render(); scrollTo(0, 0);
 };
-$("print").onclick = () => {
-  if (!$("c-name").value.trim() || !lines().length){ alert("اكتب اسم العميل ومنتج واحد على الأقل."); return; }
-  render(); window.print();
-};
+const fileName = () => ["فاتورة", invNo, $("c-name").value.trim().replace(/[\\/:*?"<>|]/g, " ")].filter(Boolean).join(" ");
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+let doneUrl = "";
+async function makePdf(share){
+  const done = $("done"), btns = [$("save"), $("share")];
+  if (!lines().length){ done.textContent = "اختار منتج واحد على الأقل."; return; }
+  btns.forEach(b => b.disabled = true); done.textContent = "بيجهّز الفاتورة…"; render();
+  try {
+    const file = new File([await invoicePdf()], fileName() + ".pdf", { type: "application/pdf" });
+    URL.revokeObjectURL(doneUrl); doneUrl = URL.createObjectURL(file);
+    // a link that stays on screen, in case this browser blocks the automatic download
+    const a = el("a", null, "افتح الفاتورة"); a.href = doneUrl; a.target = "_blank"; a.style.fontWeight = "700";
+    done.replaceChildren("الفاتورة جاهزة ✓ ", a);
+    // iPhone home-screen apps can't download: its share sheet has "Save to Files" and WhatsApp
+    if ((share || IOS) && navigator.canShare?.({ files: [file] })){
+      try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === "AbortError") return; } // closed by the user
+    }
+    const d = el("a"); d.href = doneUrl; d.download = file.name; document.body.append(d); d.click(); d.remove();
+    done.prepend("اتحفظت في التنزيلات (Downloads). ");
+  } catch (e) { done.textContent = "ماقدرتش أجهّز الملف: " + e.message; }
+  finally { btns.forEach(b => b.disabled = false); }
+}
+$("save").onclick = () => makePdf(false);
+$("share").onclick = () => makePdf(true);
+$("share").hidden = !navigator.canShare?.({ files: [new File(["x"], "x.pdf", { type: "application/pdf" })] });
 $("c-date").valueAsDate = new Date();
 addRow();
 render();
