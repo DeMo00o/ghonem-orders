@@ -261,12 +261,18 @@ $("fresh").onclick = () => {
 const fileName = () => ["فاتورة", $("c-no").value, $("c-name").value.trim().replace(/[\\/:*?"<>|]/g, " ")].filter(Boolean).join(" ");
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 let doneUrl = "";
+/* Issued invoices list the cheapest product first; same price keeps the typed order, rows without a price go last. */
+function sortRows(){
+  const price = r => { const v = r.querySelector("[data-k=price]").value; return v === "" ? 1e12 : Number(v); };
+  $("rows").append(...[...$("rows").children].sort((a, b) => price(a) - price(b)));
+}
+addEventListener("beforeprint", () => { sortRows(); render(); });
 async function makePdf(share){
   const done = $("done"), btns = [$("save"), $("share")];
   if (!lines().length){ done.textContent = "اختار منتج واحد على الأقل."; return; }
   if ($("status").value === "part" && !(paidNow() > 0 && paidNow() < netNow())){ done.textContent = "اكتب العميل دفع كام، أو غيّر حالة الدفع."; return; }
   if (!/^\d{1,12}$/.test($("c-no").value)){ done.textContent = "رقم الفاتورة لازم يكون أرقام بس."; return; }
-  btns.forEach(b => b.disabled = true); done.textContent = "بيجهّز الفاتورة…"; render();
+  btns.forEach(b => b.disabled = true); done.textContent = "بيجهّز الفاتورة…"; sortRows(); render();
   record(); // alongside the PDF: waiting for the server first could make the phone refuse the share sheet
   try {
     const file = new File([await invoicePdf()], fileName() + ".pdf", { type: "application/pdf" });
