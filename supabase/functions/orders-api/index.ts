@@ -139,13 +139,14 @@ async function invoices(b: any) {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /* Read-only list of Bosta shipments. Only these filter keys pass through, and only the fields the report uses come back.
-   data.deliveries and the field names are from Bosta's own WooCommerce plugin; pageNumber/pageLimit are from their PHP SDK. */
+   The names are what Bosta's own dashboard sends; their public docs leave out paging and dates, and unknown names are ignored (you get the newest 50). */
 async function bostaSearch(p: any) {
   const key = Deno.env.get("BOSTA_API_KEY");
   if (!key) return json({ error: "bosta_not_configured" }, 400);
   const out: Record<string, unknown> = {};
   if (Array.isArray(p?.stateCodes) && p.stateCodes.every((s: unknown) => /^\d{2,3}$/.test(String(s)))) out.stateCodes = p.stateCodes.map(String);
-  for (const k of ["pageNumber", "pageLimit"]) if (Number.isInteger(p?.[k]) && p[k] >= 0 && p[k] <= 500) out[k] = p[k];
+  for (const k of ["page", "limit"]) if (Number.isInteger(p?.[k]) && p[k] > 0 && p[k] <= 500) out[k] = p[k];
+  for (const k of ["createdAtStart", "createdAtEnd"]) if (typeof p?.[k] === "string" && /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(p[k])) out[k] = p[k];
   try {
     const r = await fetch("https://app.bosta.co/api/v2/deliveries/search", {
       method: "POST", headers: { Authorization: key, "content-type": "application/json" }, body: JSON.stringify(out),
@@ -157,10 +158,11 @@ async function bostaSearch(p: any) {
       console.error("bosta error", r.status, String(j.message ?? "").slice(0, 200), "data keys:", Object.keys(j.data ?? {}).join(","));
       return json({ error: "Bosta: " + (j.message ?? r.status) }, r.status >= 500 ? 502 : 400);
     }
-    if (!out.pageNumber) console.log("bosta ok", list.length, "data keys:", Object.keys(j.data).join(","), "| item keys:", Object.keys(list[0] ?? {}).join(","));
+    if (out.page === 1) console.log("bosta ok", list.length, "data keys:", Object.keys(j.data).join(","), "| item keys:", Object.keys(list[0] ?? {}).join(","));
     return json({ deliveries: list.map((d: any) => ({
       tracking: String(d.trackingNumber ?? ""), reference: String(d.businessReference ?? ""), createdAt: d.createdAt ?? null,
-      state: Number(d.state?.code ?? d.state) || 0, type: String(d.type?.value ?? d.type ?? ""), cod: Number(d.cod) || 0, fees: Number(d.shipmentFees) || 0,
+      state: Number(d.state?.code ?? d.state) || 0, type: String(d.type?.value ?? d.type ?? ""), cod: Number(d.cod) || 0,
+      shopify: Boolean(d.shopifyInfo),
       name: d.receiver?.fullName ?? [d.receiver?.firstName, d.receiver?.lastName].filter(Boolean).join(" "), phone: d.receiver?.phone ?? "",
       city: d.dropOffAddress?.city?.name ?? "", items: d.specs?.packageDetails?.description ?? "",
     })) });

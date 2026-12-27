@@ -120,17 +120,13 @@ const FIELDS = "name createdAt cancelledAt tags sourceName paymentGatewayNames t
 function fetchAround(m){ const [y, mo] = m.split("-").map(Number); return fetchOrders(Date.UTC(y, mo - 1, 1) - 15 * DAY, Date.UTC(y, mo, 1) + DAY, FIELDS); }
 const inMonth = (m, t) => cairoDay(t).startsWith(m);
 
-/* Delivered (45) and returned (46) Bosta shipments, back to the start of the month. */
+/* The month's delivered (45) and returned (46) Bosta shipments, with a day extra on both sides (callers keep the month by Cairo date). */
 async function fetchBosta(m){
-  const seen = new Map();
-  for (let p = 0, idle = 0; p < 60 && idle < 2; p++){ // pages may count from 0 or 1, so one repeated or refused page is normal
-    let l = [];
-    try { l = (await api({ action: "bosta_search", params: { stateCodes: ["45", "46"], pageNumber: p, pageLimit: 50 } })).deliveries; }
-    catch (e) { if (p || e.code !== "rejected") throw e; }
-    const fresh = l.filter(d => !seen.has(d.tracking));
-    fresh.forEach(d => seen.set(d.tracking, d));
-    idle = fresh.length ? 0 : idle + 1;
-    if (l.length && l.every(d => cairoDay(d.createdAt) < m + "-01")) break; // newest first: the rest is older
+  const [y, mo] = m.split("-").map(Number), iso = t => new Date(t).toISOString(), seen = new Map();
+  for (let page = 1; page <= 40; page++){
+    const l = (await api({ action: "bosta_search", params: { stateCodes: ["45", "46"], page, limit: 50, createdAtStart: iso(Date.UTC(y, mo - 1, 1) - DAY), createdAtEnd: iso(Date.UTC(y, mo, 1) + DAY) } })).deliveries;
+    const before = seen.size; l.forEach(d => seen.set(d.tracking, d));
+    if (seen.size === before) break; // an empty or repeated page: that was all
   }
   return [...seen.values()];
 }
