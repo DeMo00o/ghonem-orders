@@ -58,7 +58,6 @@ td.amt{font-weight:700;white-space:nowrap}td.ph{direction:ltr;text-align:right;w
 
   <div class="grid2">
     <section class="panel"><h2>مصاريف الشهر</h2><div id="exps"></div>
-      <button class="btn small" id="fees" type="button" hidden style="margin-bottom:8px"></button>
       <div class="tools"><button class="btn" id="addExp" type="button">＋ مصروف</button><span class="small muted" id="saved" role="status"></span></div></section>
     <section class="panel"><h2>الأوردرات اللي وصلت جت منين</h2><div id="sources"></div></section>
   </div>
@@ -130,7 +129,7 @@ async function fetchBosta(m){
   }
   return [...seen.values()];
 }
-/* Rows for the shipments that never were Shopify orders. Bosta doesn't document paging, so first prove the list is complete:
+/* Rows for the shipments that never were Shopify orders. Bosta doesn't document its paging, so first prove the list is complete:
    it must contain the shipments Shopify already knows were delivered. Otherwise throw instead of showing wrong totals. */
 function bostaOnly(m, orders, list){
   const got = new Set(list.map(d => d.tracking)), tracks = o => (o.fulfillments || []).flatMap(f => (f.trackingInfo || []).map(t => t.number)).filter(Boolean);
@@ -138,18 +137,18 @@ function bostaOnly(m, orders, list){
   const missing = known.filter(o => !tracks(o).some(t => got.has(t)));
   if (known.length < 3 || missing.length > known.length * .05) throw { code: "bosta_incomplete" };
   const shop = new Set(orders.flatMap(tracks));
-  return list.filter(d => inMonth(m, d.createdAt) && !shop.has(d.tracking) && !/\d{3,}GG/i.test(d.reference) && !/exchange|customer.?return|cash/i.test(d.type)) // exchanges and pickups are not sales
+  return list.filter(d => inMonth(m, d.createdAt) && !shop.has(d.tracking) && !d.shopify && !/exchange|customer.?return|cash/i.test(d.type)) // exchanges and pickups are not sales
     .map(d => ({ kind: d.state === 45 ? "delivered" : "returned", name: "بوسطة " + d.tracking, day: cairoDay(d.createdAt), customer: d.name, phone: d.phone, items: d.items, place: d.city, pay: d.cod > 0 ? "COD" : "Online", source: "بوسطة (برّه Shopify)", amount: r2(d.cod), refunded: 0 }));
 }
 
-let month = "", data = [], expenses = [], list = "delivered", ready = false, bostaFees = 0;
+let month = "", data = [], expenses = [], list = "delivered", ready = false;
 const of = kind => data.filter(r => r.kind === kind);
 const collected = () => sum(of("delivered").map(r => r.amount));
 const spent = () => sum(expenses.map(e => e.amount));
 
 async function load(){
   const m = month = $("month").value, note = $("note");
-  data = []; expenses = []; ready = false; bostaFees = 0; $("xlsx").disabled = true; $("saved").textContent = "";
+  data = []; expenses = []; ready = false; $("xlsx").disabled = true; $("saved").textContent = "";
   note.hidden = false; note.className = "note"; note.textContent = "بيجمّع أوردرات الشهر من Shopify…"; render();
   try {
     const [orders, exp] = await Promise.all([fetchAround(m), api({ action: "expenses_get", month: m })]);
@@ -161,7 +160,6 @@ async function load(){
     try {
       const shipped = await fetchBosta(m), extra = bostaOnly(m, orders, shipped);
       if (m !== month) return;
-      bostaFees = sum(shipped.filter(d => inMonth(m, d.createdAt)).map(d => d.fees));
       data = [...data, ...extra].sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : 0);
       msg = `أوردرات Shopify وبوسطة مع بعض. منهم ${extra.length} من بوسطة مش موجودين على Shopify.`;
     } catch (e) {
@@ -191,9 +189,6 @@ function saveExpenses(){
 }
 function renderExpenses(){
   $("addExp").disabled = !ready;
-  const line = expenses.find(e => /bosta|بوسطة/i.test(e.name)), fee = $("fees");
-  fee.hidden = !bostaFees || line?.amount === bostaFees; fee.textContent = `🚚 رسوم بوسطة للشهر ${fmtMoney(bostaFees)}: دوس تضيفها`;
-  fee.onclick = () => { if (line) line.amount = bostaFees; else expenses.push({ name: "Bosta Fees", amount: bostaFees }); render(); renderExpenses(); saveExpenses(); };
   $("exps").replaceChildren(...expenses.map(e => {
     const d = h("div", "exp"), n = h("input"), a = h("input"), x = h("button", "btn", "✕");
     n.value = e.name; n.placeholder = "اسم المصروف"; n.maxLength = 80; n.setAttribute("aria-label", "اسم المصروف");
@@ -227,7 +222,7 @@ function render(){
   const show = of(list);
   $("rows").replaceChildren(...show.map(r => {
     const tr = h("tr");
-    tr.append(h("td", "no", `${r.name} · ${shortDay(r.day)}`), h("td", "nm", r.customer), h("td", "amt", fmtMoney(r.amount)), h("td", "it", r.items), h("td", "ph", r.phone), h("td", "wh", r.place), h("td", "pay", r.pay + (r.refunded ? " · رجعله " + fmtMoney(r.refunded) : "")), h("td", "src", r.source));
+    tr.append(h("td", "no", `${r.name} · ${shortDay(r.day)}`), h("td", "nm", r.customer), h("td", "amt", r.amount ? fmtMoney(r.amount) : "—"), h("td", "it", r.items), h("td", "ph", r.phone), h("td", "wh", r.place), h("td", "pay", r.pay + (r.refunded ? " · رجعله " + fmtMoney(r.refunded) : "")), h("td", "src", r.source));
     return tr;
   }));
   if (!show.length){ const tr = h("tr"), td = h("td", "muted no", ready ? "مفيش أوردرات هنا الشهر ده." : "—"); td.colSpan = 8; tr.append(td); $("rows").append(tr); }
