@@ -15,7 +15,7 @@ h2{margin:0 0 10px;font-size:1.05rem;color:var(--muted);font-weight:500}
 .btn:hover,.btn:focus-visible,input:focus-visible,select:focus-visible{border-color:var(--accent);outline:none}
 .btn[disabled]{opacity:.5;cursor:not-allowed}
 .btn.main{background:var(--accent);color:var(--bg);border-color:var(--accent)}
-.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
 .kpi .k,.kpi .d{color:var(--muted);font-size:.85rem}.kpi .v{font-size:1.5rem;font-weight:700}
 .kpi.hi{border-color:var(--accent)}.kpi.hi .v{color:var(--accent)}.kpi.neg .v{color:var(--bad)}
@@ -33,7 +33,7 @@ th,td{padding:8px 6px;text-align:right;border-bottom:1px solid var(--line);verti
 td.amt{font-weight:700;white-space:nowrap}td.ph{direction:ltr;text-align:right;white-space:nowrap}
 @media (max-width:700px){
   .wrap{padding-top:14px;gap:12px}h1{font-size:1.3rem}
-  .kpis{grid-template-columns:1fr 1fr;gap:8px}.kpi{padding:12px}.kpi .v{font-size:1.25rem}.kpi.hi,.kpi:last-child{grid-column:1/-1}.kpi.hi .v{font-size:1.7rem}
+  .kpis{grid-template-columns:1fr 1fr;gap:8px}.kpi{padding:12px}.kpi .v{font-size:1.25rem}.kpi.hi{grid-column:1/-1}.kpi.hi .v{font-size:1.7rem}
   .grid2{grid-template-columns:minmax(0,1fr)}
   .tools select,.tools .btn{flex:1}
   thead{display:none}table,tbody{display:block}
@@ -120,10 +120,10 @@ function fetchAround(m){ const [y, mo] = m.split("-").map(Number); return fetchO
 const inMonth = (m, t) => cairoDay(t).startsWith(m);
 
 /* The month's delivered (45) and returned (46) Bosta shipments, with a day extra on both sides (callers keep the month by Cairo date). */
-async function fetchBosta(m){
+async function fetchBosta(m, daysAfter = 1){
   const [y, mo] = m.split("-").map(Number), iso = t => new Date(t).toISOString(), seen = new Map();
   for (let page = 1; page <= 40; page++){
-    const l = (await api({ action: "bosta_search", params: { stateCodes: ["45", "46"], page, limit: 50, createdAtStart: iso(Date.UTC(y, mo - 1, 1) - DAY), createdAtEnd: iso(Date.UTC(y, mo, 1) + DAY) } })).deliveries;
+    const l = (await api({ action: "bosta_search", params: { stateCodes: ["45", "46"], page, limit: 50, createdAtStart: iso(Date.UTC(y, mo - 1, 1) - DAY), createdAtEnd: iso(Date.UTC(y, mo, 1) + daysAfter * DAY) } })).deliveries;
     const before = seen.size; l.forEach(d => seen.set(d.tracking, d));
     if (seen.size === before) break; // an empty or repeated page: that was all
   }
@@ -131,43 +131,64 @@ async function fetchBosta(m){
 }
 /* Rows for the shipments that never were Shopify orders. Bosta doesn't document its paging, so first prove the list is complete:
    it must contain the shipments Shopify already knows were delivered. Otherwise throw instead of showing wrong totals. */
+const tracks = o => (o.fulfillments || []).flatMap(f => (f.trackingInfo || []).map(t => t.number)).filter(Boolean);
+const ownSale = d => !d.shopify && !/exchange|customer.?return|cash/i.test(d.type); // exchanges and pickups are not sales
 function bostaOnly(m, orders, list){
-  const got = new Set(list.map(d => d.tracking)), tracks = o => (o.fulfillments || []).flatMap(f => (f.trackingInfo || []).map(t => t.number)).filter(Boolean);
+  const got = new Set(list.map(d => d.tracking));
   const known = orders.filter(o => inMonth(m, o.createdAt) && o.fulfillments.some(f => f.displayStatus === "DELIVERED") && tracks(o).length);
   const missing = known.filter(o => !tracks(o).some(t => got.has(t)));
   if (known.length < 3 || missing.length > known.length * .05) throw { code: "bosta_incomplete" };
   const shop = new Set(orders.flatMap(tracks));
-  return list.filter(d => inMonth(m, d.createdAt) && !shop.has(d.tracking) && !d.shopify && !/exchange|customer.?return|cash/i.test(d.type)) // exchanges and pickups are not sales
+  return list.filter(d => inMonth(m, d.createdAt) && !shop.has(d.tracking) && ownSale(d))
     .map(d => ({ kind: d.state === 45 ? "delivered" : "returned", name: "بوسطة " + d.tracking, day: cairoDay(d.createdAt), customer: d.name, phone: d.phone, items: d.items, place: d.city, pay: d.cod > 0 ? "COD" : "Online", source: "بوسطة (برّه Shopify)", amount: r2(d.cod), refunded: 0 }));
 }
 
 let month = "", data = [], expenses = [], list = "delivered", ready = false;
 const of = kind => data.filter(r => r.kind === kind);
+/* What wholesale customers paid on the month's agreed invoices (not drafts), by invoice date. When Bosta collected some of it, that
+   shipment is already in the orders list, so it is taken off here: same phone, shipped in the month or up to 31 days after. */
+function wholesale(m, invoices, shipped, orders = []){
+  const tail = p => String(p || "").replace(/[٠-٩]/g, c => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/\D/g, "").slice(-10), pool = {}, shop = new Set(orders.flatMap(tracks));
+  for (const d of shipped) if (d.state === 45 && ownSale(d) && !shop.has(d.tracking) && cairoDay(d.createdAt) >= m + "-01" && d.cod > 0 && tail(d.phone)) pool[tail(d.phone)] = (pool[tail(d.phone)] || 0) + d.cod;
+  return invoices.filter(v => isBill(m, v)).map(v => {
+    let via = 0;
+    for (const k of [tail(v.phone), tail(v.phone2)]){ const take = Math.min(v.paid - via, pool[k] || 0); if (k && take > 0){ pool[k] -= take; via += take; } }
+    return { ...v, via: r2(via), counted: r2(v.paid - via) };
+  });
+}
+const isBill = (m, v) => !v.draft && v.cur === "ج.م" && (v.date || "").startsWith(m);
+let bills = [], drafts = 0;
+const billed = () => sum(bills.map(v => v.counted));
 const collected = () => sum(of("delivered").map(r => r.amount));
 const spent = () => sum(expenses.map(e => e.amount));
 
 async function load(){
   const m = month = $("month").value, note = $("note");
-  data = []; expenses = []; ready = false; $("xlsx").disabled = true; $("saved").textContent = "";
+  data = []; expenses = []; ready = false; bills = []; drafts = 0; $("xlsx").disabled = true; $("saved").textContent = "";
   note.hidden = false; note.className = "note"; note.textContent = "بيجمّع أوردرات الشهر من Shopify…"; render();
   try {
-    const [orders, exp] = await Promise.all([fetchAround(m), api({ action: "expenses_get", month: m })]);
+    const [orders, exp, { invoices }] = await Promise.all([fetchAround(m), api({ action: "expenses_get", month: m }), api({ action: "invoices_list" })]);
     if (m !== month) return; // another month was picked meanwhile
     data = orders.filter(o => inMonth(m, o.createdAt)).map(toRow);
     expenses = exp.items.length ? exp.items : DEFAULT_EXPENSES.map(name => ({ name, amount: 0 }));
     ready = true; note.textContent = "بيجيب شحنات بوسطة…"; render(); renderExpenses();
     let msg, bad = false;
     try {
-      const shipped = await fetchBosta(m), extra = bostaOnly(m, orders, shipped);
+      const shipped = await fetchBosta(m, invoices.some(v => isBill(m, v)) ? 31 : 1), extra = bostaOnly(m, orders, shipped);
       if (m !== month) return;
+      bills = wholesale(m, invoices, shipped, orders);
       data = [...data, ...extra].sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : 0);
       msg = `أوردرات Shopify وبوسطة مع بعض. منهم ${extra.length} من بوسطة مش موجودين على Shopify.`;
     } catch (e) {
       if (m !== month) return;
-      bad = e.code !== "not_configured";
+      bad = e.code !== "not_configured"; bills = wholesale(m, invoices, []); // no Bosta rows in the list either, so nothing is counted twice
       msg = "الأرقام دي لأوردرات Shopify بس. " + (!bad ? "الأوردرات اللي اتشحنت من بوسطة على طول هتظهر هنا لما تتوصل بوسطة."
         : e.code === "bosta_incomplete" ? "قايمة بوسطة طلعت ناقصة، فماضفتهاش عشان الإجمالي مايبقاش غلط." : "شحنات بوسطة ماحمّلتش: " + apiErrorText(e));
     }
+    drafts = invoices.filter(v => v.draft && (v.date || "").startsWith(m)).length;
+    const via = sum(bills.map(v => v.via)), foreign = invoices.filter(v => !v.draft && v.cur !== "ج.م" && (v.date || "").startsWith(m)).length;
+    if (via) msg += ` ${fmtMoney(via)} من فواتير الجملة حصّلتها بوسطة، ومحسوبة مرة واحدة مع أوردراتها.`;
+    if (foreign) msg += ` ${foreign} فاتورة جملة بعملة غير الجنيه مش داخلة في الحساب.`;
     const limit = cairoDay(Date.now() - 60 * DAY); // Shopify's cut-off for apps
     if (limit > m + "-01"){ bad = true; msg = `الشهر ده ناقص: الأوردرات اللي قبل ${shortDay(limit)} مش ظاهرة، لأن Shopify بيدّي آخر 60 يوم بس. ` + msg; }
     $("xlsx").disabled = false; note.className = "note" + (bad ? " err" : ""); note.textContent = msg;
@@ -204,11 +225,12 @@ function renderExpenses(){
 
 /* ---------- screen ---------- */
 function render(){
-  const D = of("delivered"), R = of("returned"), net = r2(collected() - spent());
+  const D = of("delivered"), R = of("returned"), net = r2(collected() + billed() - spent());
   const kpi = (k, v, d, cls) => { const c = h("div", "kpi " + (cls || "")); c.append(h("div", "k", k), h("div", "v", v), h("div", "d", d)); return c; };
   $("kpis").replaceChildren(
-    kpi("صافي الربح", fmtMoney(net), "اللي اتجمع − المصاريف", "hi" + (net < 0 ? " neg" : "")),
+    kpi("صافي الربح", fmtMoney(net), "اللي اتجمع + الجملة − المصاريف", "hi" + (net < 0 ? " neg" : "")),
     kpi("اتجمع من العملاء", fmtMoney(collected()), fmtInt(D.length) + " أوردر وصل"),
+    kpi("فواتير الجملة", fmtMoney(billed()), (bills.length ? `مدفوع من ${bills.length} فاتورة · باقي ${fmtMoney(sum(bills.map(v => Math.max(0, v.net - v.paid))))}` : "مفيش فواتير معتمدة") + (drafts ? ` · ${drafts} مسودة مش محسوبة` : "")),
     kpi("المصاريف", fmtMoney(spent()), "اللي كتبتها تحت"),
     kpi("المرتجعات", fmtInt(R.length), "قيمتها " + fmtMoney(sum(R.map(r => r.amount)))));
   $("rest").textContent = data.length ? `إجمالي أوردرات الشهر ${data.length}: وصل ${D.length} · مرتجع ${R.length} · لسه في الطريق ${of("transit").length} · اتلغى قبل الشحن ${of("cancelled").length} · لسه ماتشحنش ${of("unshipped").length}` : "";
@@ -237,15 +259,20 @@ function sheets(){
     return [head, ...rows.map((r, i) => [{ v: i + 1, int: true }, r.name, r.day, r.customer, r.phone, r.items, r.amount, r.place, r.pay, r.source]),
       [null, null, null, null, null, { v: "الإجمالي", bold: true }, n ? { f: `SUM(G2:G${n + 1})`, v: sum(rows.map(r => r.amount)), bold: true, fill: true } : { v: 0, bold: true, fill: true }]];
   };
-  const D = of("delivered"), R = of("returned"), E = expenses.filter(e => e.name.trim() || e.amount), last = 7 + E.length;
+  const D = of("delivered"), R = of("returned"), E = expenses.filter(e => e.name.trim() || e.amount), last = 8 + E.length;
+  const n = bills.length, B = (k, f) => n ? { f, v: k, bold: true } : { v: 0, bold: true };
+  const trade = [["م", "رقم الفاتورة", "التاريخ", "العميل", "الموبايل", "المنتجات", "الإجمالي", "المدفوع", "الباقي", "منها مع بوسطة", "داخل الحساب"],
+    ...bills.map((v, i) => [{ v: i + 1, int: true }, v.no, v.date, v.name, v.phone, v.items.map(x => `${x.desc} x ${x.qty}`).join(" + "), v.net, v.paid, { f: `G${i + 2}-H${i + 2}`, v: r2(v.net - v.paid) }, v.via, { f: `H${i + 2}-J${i + 2}`, v: v.counted }]),
+    [null, null, null, null, null, { v: "الإجمالي", bold: true }, ...["net", "paid", null, "via", "counted"].map((k, c) => B(sum(bills.map(v => k ? v[k] : v.net - v.paid)), `SUM(${"GHIJK"[c]}2:${"GHIJK"[c]}${n + 1})`))]];
   const calc = [["البند", "القيمة"],
     ["أوردرات وصلت", { v: D.length, int: true }], ["مرتجعات", { v: R.length, int: true }],
     [{ v: "اللي اتجمع من العملاء", bold: true }, { f: `'وصلت'!G${D.length + 2}`, v: collected(), bold: true }],
+    [{ v: "المدفوع من فواتير الجملة", bold: true }, { f: `'الجملة'!K${n + 2}`, v: billed(), bold: true }],
     [], [{ v: "المصاريف (زوّد أو عدّل هنا)", bold: true }], ...E.map(e => [e.name, e.amount]), [],
     // the range includes the empty row above the total, so rows inserted there are counted too
-    [{ v: "إجمالي المصاريف", bold: true }, { f: `SUM(B7:B${last})`, v: spent(), bold: true }],
-    [{ v: "صافي الربح", bold: true }, { f: `B4-B${last + 1}`, v: r2(collected() - spent()), bold: true, fill: true }]];
-  return [{ name: "وصلت", rows: table(D), widths, rtl: true }, { name: "مرتجعات", rows: table(R), widths, rtl: true }, { name: "الحساب", rows: calc, widths: [34, 18], rtl: true }];
+    [{ v: "إجمالي المصاريف", bold: true }, { f: `SUM(B8:B${last})`, v: spent(), bold: true }],
+    [{ v: "صافي الربح", bold: true }, { f: `B4+B5-B${last + 1}`, v: r2(collected() + billed() - spent()), bold: true, fill: true }]];
+  return [{ name: "وصلت", rows: table(D), widths, rtl: true }, { name: "مرتجعات", rows: table(R), widths, rtl: true }, { name: "الجملة", rows: trade, widths: [5, 14, 12, 24, 18, 60, 13, 13, 13, 15, 14], rtl: true }, { name: "الحساب", rows: calc, widths: [34, 18], rtl: true }];
 }
 $("xlsx").onclick = () => {
   const a = h("a"); a.href = URL.createObjectURL(makeXlsx(sheets())); a.download = `Ghonem Group Orders - ${month}.xlsx`;
@@ -262,6 +289,10 @@ $("addExp").onclick = () => { expenses.push({ name: "", amount: 0 }); renderExpe
 for (const k of ["delivered", "returned"]) $("s-" + k).onclick = () => { list = k; render(); };
 load();
 
+// self-check: wholesale money collected by Bosta is counted once, drafts and other months are left out
+{ const v = (x) => ({ draft: false, cur: "ج.م", date: "2026-11-10", phone: "+20 100 111 2222", phone2: "", net: 1000, paid: 1000, ...x }), s = (cod, x) => ({ state: 45, shopify: false, type: "Send", createdAt: "2026-12-05T10:00:00Z", tracking: "", cod, phone: "01001112222", ...x });
+  const t = (inv, ship) => wholesale("2026-11", inv, ship).map(b => b.counted).join();
+  [[t([v()], []), "1000"], [t([v()], [s(800)]), "200"], [t([v(), v()], [s(1500)]), "0,500"], [t([v({ paid: 0 })], [s(800)]), "0"], [t([v()], [s(800, { shopify: true }), s(800, { state: 46 }), s(800, { phone: "0109" }), s(800, { type: "Exchange" }), s(800, { createdAt: "2026-10-31T10:00:00Z" })]), "1000"], [t([v({ draft: true }), v({ date: "2026-12-01" }), v({ cur: "ر.س" })], []), ""], [t([v({ phone: "" })], [s(800, { phone: "" })]), "1000"]].forEach(([got, want], i) => console.assert(got === want, "wholesale rule " + i + ": " + got + " != " + want)); }
 // self-check of the order rules
 { const o = (st, x) => ({ paymentGatewayNames: ["Cash on Delivery (COD)"], fulfillments: st.map(s => ({ displayStatus: s })), totalReceivedSet: { shopMoney: { amount: "0" } }, ...x }), paid = { totalReceivedSet: { shopMoney: { amount: "1070" } } }, c = { cancelledAt: "x" };
   const t = [[o(["DELIVERED", "CANCELED"]), "delivered"], [o(["FULFILLED"], paid), "delivered"], [o(["FULFILLED"], { ...paid, tags: ["Paid-InstaPay"] }), "transit"], [o(["NOT_DELIVERED"], c), "returned"], [o(["NOT_DELIVERED"]), "returned"], [o(["FULFILLED"], c), "cancelled"], [o(["IN_TRANSIT"], c), "returned"], [o([], c), "cancelled"], [o([]), "unshipped"], [o(["OUT_FOR_DELIVERY"]), "transit"]];
