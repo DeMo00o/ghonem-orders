@@ -1,20 +1,52 @@
-/* Shared client for the GG dashboard pages: one password (same localStorage key as orders.html) + calls to the orders-api function. */
+/* Shared client for the GG dashboard pages: one login per device (a signed session that lasts 30 days) + calls to the orders-api function. */
+if (top !== self) { document.documentElement.hidden = true; throw new Error("framed"); } // never run inside someone else's page
 const API_URL = "https://wxsyhovmczuyyqsppxgt.supabase.co/functions/v1/orders-api";
-const PASS_KEY = "ordersPass";
+const SESSION_KEY = "ggSession", OLD_PASS_KEY = "ordersPass"; // the old key held the password itself; it is swapped for a session once, then deleted
 
-function appPassword(){
-  let p = localStorage.getItem(PASS_KEY);
-  if (!p){ p = (prompt("اكتب باسورد GG dashboard:") || "").trim(); if (p) localStorage.setItem(PASS_KEY, p); }
-  return p;
+async function post(body, headers = {}){
+  let r;
+  try { r = await fetch(API_URL, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }); }
+  catch { throw { code: "network" }; }
+  return { r, j: await r.json().catch(() => ({})) };
 }
 
-/* POST a body to the function. Throws {code, message}: bad_password | not_configured | server | network | rejected. */
+/* Password box instead of prompt(): the letters are hidden and the browser's password manager can fill it. "" = cancelled. */
+function askPassword(){
+  return new Promise(done => {
+    const d = document.createElement("dialog"), f = document.createElement("form"), l = document.createElement("label"), i = document.createElement("input"), b = document.createElement("button");
+    d.dir = "rtl"; d.style.cssText = "border:0;border-radius:14px;padding:20px;width:min(340px,90vw);background:#1B1B2C;color:#fff;font:16px \"IBM Plex Sans Arabic\",Tahoma,sans-serif";
+    f.style.cssText = "display:grid;gap:12px"; l.style.cssText = "display:grid;gap:8px"; l.textContent = "اكتب باسورد GG dashboard";
+    i.type = "password"; i.autocomplete = "current-password"; i.required = true; i.dir = "ltr"; i.style.cssText = "font:inherit;padding:10px;border-radius:8px;border:1px solid #A3A3B5;background:#fff;color:#12121F";
+    b.textContent = "دخول"; b.style.cssText = "font:inherit;font-weight:700;padding:11px;border:0;border-radius:8px;background:#F28E31;color:#12121F;cursor:pointer";
+    l.append(i); f.append(l, b); d.append(f); document.body.append(d);
+    f.onsubmit = e => { e.preventDefault(); d.close(i.value.trim()); };
+    d.onclose = () => { d.remove(); done(d.returnValue); };
+    d.showModal();
+  });
+}
+
+let loggingIn = null; // pages start several calls at once: they all wait for the same login
+function session(){
+  const [token, expires] = (localStorage.getItem(SESSION_KEY) || "").split("|");
+  if (token && Number(expires) > Date.now()) return Promise.resolve(token);
+  return loggingIn ??= login().finally(() => { loggingIn = null; });
+}
+async function login(){
+  const old = localStorage.getItem(OLD_PASS_KEY), password = old || await askPassword();
+  if (!password) throw { code: "bad_password" };
+  const { r, j } = await post({ action: "login", password });
+  if (r.status === 401){ localStorage.removeItem(OLD_PASS_KEY); throw { code: "bad_password" }; }
+  if (r.status === 429) throw { code: "too_many" };
+  if (!r.ok || !j.session) throw { code: "server", message: j.error };
+  localStorage.setItem(SESSION_KEY, j.session + "|" + j.expires); localStorage.removeItem(OLD_PASS_KEY);
+  return j.session;
+}
+function logout(){ localStorage.removeItem(SESSION_KEY); localStorage.removeItem(OLD_PASS_KEY); location.reload(); }
+
+/* POST a body to the function. Throws {code, message}: bad_password | too_many | not_configured | server | network | rejected. */
 async function api(body){
-  let r;
-  try { r = await fetch(API_URL, { method: "POST", headers: { "content-type": "application/json", "x-app-password": appPassword() }, body: JSON.stringify(body) }); }
-  catch { throw { code: "network" }; }
-  const j = await r.json().catch(() => ({}));
-  if (r.status === 401){ localStorage.removeItem(PASS_KEY); throw { code: "bad_password" }; }
+  const token = await session(), { r, j } = await post(body, { "x-app-session": token });
+  if (r.status === 401){ if ((localStorage.getItem(SESSION_KEY) || "").startsWith(token)) localStorage.removeItem(SESSION_KEY); throw { code: "bad_password" }; }
   if (j.error === "bosta_not_configured") throw { code: "not_configured" };
   if (r.status >= 500) throw { code: "server", message: j.error };
   if (!r.ok) throw { code: "rejected", message: j.error || String(r.status) };
@@ -49,7 +81,8 @@ async function fetchOrders(from, to, fields){
 
 function apiErrorText(e){
   switch (e && e.code){
-    case "bad_password": return "الباسورد غلط أو اتغيّر. اعمل تحديث للصفحة ودخّله تاني.";
+    case "bad_password": return "محتاج تدخل تاني: الباسورد غلط أو الجلسة انتهت. اعمل تحديث للصفحة ودخّله.";
+    case "too_many": return "محاولات دخول غلط كتير. استنى ربع ساعة وجرّب تاني.";
     case "network": return "مفيش اتصال بالنت.";
     case "server": return "السيرفر مش بيرد دلوقتي. جرّب بعد شوية.";
     case "not_configured": return "بوسطة لسه مش متوصلة.";
