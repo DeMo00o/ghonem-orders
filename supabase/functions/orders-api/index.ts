@@ -1,28 +1,51 @@
-// Shopify proxy for the Ghonem orders page. Gate: APP_PASSWORD. Reads are free; writes are limited to the two tag mutations and order cancel the page uses.
+// Shopify proxy for the GG dashboard pages. Gate: APP_PASSWORD once (action "login"), then a signed 30-day session.
+// Which Shopify reads and writes may pass, and the login rules, are in guard.ts.
+import { allowed, corsFor, hmac, newSession, same, sessionOk, tooMany, WINDOW_MS } from "./guard.ts";
+
 const SHOP = "m0kcbu-ij.myshopify.com";
 const API_VERSION = "2026-10"; // shopifyqlQuery (store analytics) needs a recent version
-const ADD = "mutation($id: ID!, $tags: [String!]!){ tagsAdd(id: $id, tags: $tags){ userErrors{ message } } }";
-const REMOVE = "mutation($id: ID!, $tags: [String!]!){ tagsRemove(id: $id, tags: $tags){ userErrors{ message } } }";
-const CANCEL = "mutation($id: ID!){ orderCancel(orderId: $id, reason: CUSTOMER, restock: true, notifyCustomer: false, staffNote: \"Refused on COD confirmation (GG Orders)\"){ orderCancelUserErrors{ message } } }";
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "content-type, x-app-password",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Max-Age": "86400",
-};
+const MAX_BODY = 300_000; // characters; the biggest invoice (200 lines) fits
 const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...CORS, "content-type": "application/json" } });
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-async function sha(s: string) {
-  return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
-}
+/* ---------- login ---------- */
+const appPassword = () => Deno.env.get("APP_PASSWORD") ?? "";
+const secret = () => `${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}|${appPassword()}`;
 async function passwordOk(given: string) {
-  const want = Deno.env.get("APP_PASSWORD");
-  if (!want || !given) return false;
-  const [a, b] = await Promise.all([sha(given), sha(want)]);
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
-  return diff === 0;
+  if (!appPassword() || !given || given.length > 500) return false;
+  return same(await hmac("compare", given), await hmac("compare", appPassword()));
+}
+
+/* Failed logins live in public.login_failures. If the table can't be reached, this instance's memory still limits guessing. */
+let memory: { caller: string; at: number }[] = [];
+const failuresDb = (query: string, init: any = {}) => {
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  return fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/login_failures?${query}`, { ...init, headers: { apikey: key, Authorization: `Bearer ${key}`, "content-type": "application/json", Prefer: "return=minimal" } });
+};
+// the address is stored as a keyed hash: enough to count and compare, not to identify anyone
+const callerOf = (req: Request) =>
+  hmac(secret(), "caller:" + (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown")).then((h) => h.slice(0, 32));
+async function blocked(caller: string) {
+  const since = Date.now() - WINDOW_MS;
+  memory = memory.filter((f) => f.at > since);
+  if (tooMany(memory.map((f) => f.caller), caller)) return true;
+  const r = await failuresDb(`select=caller&at=gt.${new Date(since).toISOString()}&order=at.desc&limit=200`).catch(() => null);
+  const rows = r?.ok ? await r.json().catch(() => []) : [];
+  return tooMany(rows.map((x: any) => x.caller), caller);
+}
+async function recordFailure(caller: string) {
+  memory.push({ caller, at: Date.now() });
+  console.warn("login failed", caller.slice(0, 8)); // never the password
+  await failuresDb("", { method: "POST", body: JSON.stringify({ caller }) }).catch(() => {});
+  await failuresDb(`at=lt.${new Date(Date.now() - 30 * 864e5).toISOString()}`, { method: "DELETE" }).catch(() => {}); // keep 30 days
+}
+/* null = the password is right; otherwise the answer to send back */
+async function checkPassword(req: Request, given: string) {
+  const caller = await callerOf(req);
+  if (await blocked(caller)) { console.warn("login blocked", caller.slice(0, 8)); return json({ error: "too_many_attempts" }, 429); }
+  if (await passwordOk(given)) return null;
+  if (given) await recordFailure(caller);
+  return json({ error: "bad password" }, 401);
 }
 
 // Either a fixed admin token (shpat_...) or a Dev Dashboard app's client credentials (token lasts ~24h).
@@ -44,15 +67,6 @@ async function shopifyToken() {
   if (!r.ok || !j.access_token) throw new Error("Shopify login failed: " + r.status);
   cached = { token: j.access_token, exp: Date.now() + ((j.expires_in ?? 3600) - 300) * 1000 };
   return cached.token;
-}
-
-function allowed(query: unknown, variables: any) {
-  if (typeof query !== "string" || query.length > 5000) return false;
-  if (!/\bmutation\b/.test(query)) return query.trim().startsWith("{"); // plain read query
-  if (query === CANCEL) return typeof variables?.id === "string" && variables.id.startsWith("gid://shopify/Order/");
-  return (query === ADD || query === REMOVE) &&
-    typeof variables?.id === "string" && variables.id.startsWith("gid://shopify/") &&
-    Array.isArray(variables.tags) && variables.tags.every((t: unknown) => typeof t === "string" && t.length < 100);
 }
 
 /* Monthly expenses for the dashboard report, stored in public.monthly_expenses via PostgREST (service role). */
@@ -98,7 +112,7 @@ async function invoices(b: any) {
 
   if (b.action === "invoice_save") {
     const v = b.invoice ?? {};
-    const ok = UUID.test(v.id) && /^\d{1,12}$/.test(v.no) && (v.date === null || /^\d{4}-\d{2}-\d{2}$/.test(v.date)) &&
+    const ok = str(v.id, 36) && UUID.test(v.id) && str(v.no, 12) && /^\d{1,12}$/.test(v.no) && (v.date === null || str(v.date, 10) && /^\d{4}-\d{2}-\d{2}$/.test(v.date)) &&
       str(v.name, 200) && str(v.phone, 40) && str(v.phone2, 40) && str(v.addr, 300) && str(v.terms, 4000) && str(v.cur, 10) &&
       (v.d_type === "pct" || v.d_type === "amt") && num(v.d_val, 1e9) && num(v.paid, 1e9) &&
       Array.isArray(v.items) && v.items.length > 0 && v.items.length <= 200 && v.items.every((i: any) => str(i?.desc, 200) && str(i?.sku, 60) && num(i?.qty, 1e6) && num(i?.price, 1e7));
@@ -115,7 +129,7 @@ async function invoices(b: any) {
     return r.ok ? json({ invoice: (await r.json())[0] }) : json({ error: "db " + r.status }, 502);
   }
 
-  if (!UUID.test(b.id)) return json({ error: "bad id" }, 400);
+  if (!str(b.id, 36) || !UUID.test(b.id)) return json({ error: "bad id" }, 400);
   if (b.action === "invoice_delete") {
     const r = await db(`id=eq.${b.id}&select=id`, { method: "PATCH", body: JSON.stringify({ deleted_at: new Date().toISOString() }) });
     return r.ok ? json({ ok: true }) : json({ error: "db " + r.status }, 502);
@@ -168,15 +182,33 @@ async function bostaSearch(p: any) {
     })) });
   } catch (e) {
     console.error("bosta error", (e as Error).message);
-    return json({ error: "Bosta: " + (e as Error).message }, 502);
+    return json({ error: "Bosta is not reachable" }, 502);
   }
 }
 
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
+async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
-  if (!(await passwordOk(req.headers.get("x-app-password") ?? ""))) return json({ error: "bad password" }, 401);
-  const body = await req.json().catch(() => ({}));
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY * 4) return json({ error: "too large" }, 413);
+
+  const token = req.headers.get("x-app-session");
+  if (token !== null) {
+    if (!appPassword() || !(await sessionOk(secret(), token))) return json({ error: "session expired" }, 401);
+  }
+  const text = await req.text();
+  if (text.length > MAX_BODY) return json({ error: "too large" }, 413);
+  let body: any = null;
+  try { body = JSON.parse(text); } catch { /* handled below */ }
+  if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "bad request" }, 400);
+
+  if (body.action === "login") {
+    const refused = await checkPassword(req, typeof body.password === "string" ? body.password : "");
+    return refused ?? json(await newSession(secret()));
+  }
+  if (token === null) { // pages from before sessions existed (the laptop copy) still send the password itself
+    const refused = await checkPassword(req, req.headers.get("x-app-password") ?? "");
+    if (refused) return refused;
+  }
+
   if (body.action === "expenses_get" || body.action === "expenses_set") return expenses(body);
   if (body.action === "bosta_search") return bostaSearch(body.params);
   if (body.action === "products_get") return productsGet();
@@ -198,6 +230,19 @@ Deno.serve(async (req) => {
     return json(j);
   } catch (e) {
     console.error("proxy error", (e as Error).message);
-    return json({ error: String((e as Error).message) }, 502);
+    return json({ error: "Shopify is not reachable" }, 502);
   }
+}
+
+Deno.serve(async (req) => {
+  const origin = req.headers.get("origin"), cors = corsFor(origin);
+  let res: Response;
+  if (origin && !cors["Access-Control-Allow-Origin"]) res = json({ error: "origin not allowed" }, 403);
+  else if (req.method === "OPTIONS") res = new Response(null);
+  else {
+    try { res = await handle(req); }
+    catch (e) { console.error("unexpected error", (e as Error).message); res = json({ error: "server error" }, 500); }
+  }
+  for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
+  return res;
 });
