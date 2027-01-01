@@ -15,13 +15,14 @@ export function corsFor(origin: string | null): Record<string, string> {
 export const ADD = "mutation($id: ID!, $tags: [String!]!){ tagsAdd(id: $id, tags: $tags){ userErrors{ message } } }";
 export const REMOVE = "mutation($id: ID!, $tags: [String!]!){ tagsRemove(id: $id, tags: $tags){ userErrors{ message } } }";
 export const CANCEL = "mutation($id: ID!){ orderCancel(orderId: $id, reason: CUSTOMER, restock: true, notifyCustomer: false, staffNote: \"Refused on COD confirmation (GG Orders)\"){ orderCancelUserErrors{ message } } }";
+export const MARK_PAID = "mutation($id: ID!){ orderMarkAsPaid(input: {id: $id}){ userErrors{ message } } }";
 const TAG = /^(COD-(Sent|Postponed|Confirmed|Cancelled)|Paid-InstaPay|Thanks-Sent|Cart-Sent-\d{1,20}|Deliver-[\d-]{1,20})$/;
 const TARGET = /^gid:\/\/shopify\/(Order|Customer)\/\d+$/, ORDER = /^gid:\/\/shopify\/Order\/\d+$/;
 
 // A page that needs a new Shopify field must have it added here, otherwise the server answers "query not allowed".
 const ROOTS = new Set(["orders", "abandonedCheckouts", "shopifyqlQuery"]);
 const FIELDS = new Set(`nodes pageInfo hasNextPage endCursor
-  id name createdAt updatedAt cancelledAt closed tags sourceName paymentGatewayNames abandonedCheckoutUrl
+  id name createdAt updatedAt cancelledAt closed tags displayFinancialStatus sourceName paymentGatewayNames abandonedCheckoutUrl
   totalPriceSet currentTotalPriceSet totalReceivedSet totalRefundedSet discountedTotalSet shopMoney amount currencyCode
   customer displayName firstName lastName defaultPhoneNumber phoneNumber lastOrder
   shippingAddress billingAddress phone address1 address2 city province
@@ -58,7 +59,7 @@ export function readAllowed(query: string): boolean {
 export function allowed(query: unknown, variables: any): boolean {
   if (typeof query !== "string" || query.length > 5000) return false;
   const id = variables?.id;
-  if (query === CANCEL) return typeof id === "string" && ORDER.test(id);
+  if (query === CANCEL || query === MARK_PAID) return typeof id === "string" && ORDER.test(id);
   if (query === ADD || query === REMOVE) {
     return typeof id === "string" && TARGET.test(id) && Array.isArray(variables.tags) && variables.tags.length > 0 && variables.tags.length <= 20 &&
       variables.tags.every((t: unknown) => typeof t === "string" && TAG.test(t));

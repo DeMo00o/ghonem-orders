@@ -26,21 +26,22 @@ const VIEWS = {
   cart:    {title:"السلات المتروكة", sub:"ناس ضافوا منتجات ووصلوا لصفحة الدفع وماكملوش (آخر 30 يوم). ابعتلهم رسالة فيها لينك سلتهم يكمّلوا منه."}
 };
 const ALL_COD_TAGS = ["COD-Sent","COD-Postponed","COD-Confirmed","COD-Cancelled"];
-const ORDER_FIELDS = `id name createdAt updatedAt closed tags paymentGatewayNames totalPriceSet { shopMoney { amount currencyCode } } customer { firstName lastName } shippingAddress { name phone address1 address2 city province } lineItems(first: 20) { nodes { title variantTitle quantity product { handle } } }`;
+const ORDER_FIELDS = `id name createdAt updatedAt closed tags displayFinancialStatus paymentGatewayNames totalPriceSet { shopMoney { amount currencyCode } } customer { firstName lastName } shippingAddress { name phone address1 address2 city province } lineItems(first: 20) { nodes { title variantTitle quantity product { handle } } }`;
 const OPEN_QUERY = `{ orders(first: 50, sortKey: CREATED_AT, reverse: true, query: "status:open fulfillment_status:unfulfilled") { nodes { ${ORDER_FIELDS} } } }`;
 /* Thank-you messages start with orders paid (delivered) from 1 Dec 2026, Cairo time; earlier customers were already messaged by hand. */
 const THANKS_START = new Date("2026-12-01T00:00:00+02:00").getTime();
 function paidQuery(){
-  return `{ orders(first: 50, sortKey: UPDATED_AT, reverse: true, query: "financial_status:paid updated_at:>=2026-11-30") { nodes { ${ORDER_FIELDS} fulfillments { displayStatus deliveredAt } transactions(first: 10) { kind status processedAt } } } }`;
+  return `{ orders(first: 50, sortKey: UPDATED_AT, reverse: true, query: "financial_status:paid updated_at:>=2026-11-30") { nodes { ${ORDER_FIELDS} fulfillments { createdAt displayStatus deliveredAt } transactions(first: 10) { kind status processedAt } } } }`;
 }
 /* When the customer got it: Bosta's delivered time, else (cash orders only) when the courier's payment landed.
-   InstaPay orders are paid before shipping, so for them only "delivered" counts. 0 = not delivered yet. */
+   Money that came before shipping proves nothing, so for those orders only "delivered" counts. 0 = not delivered yet. */
 function paidAt(o){
   const f = (o.fulfillments || []).filter(x => x.displayStatus !== "CANCELED");
   const d = f.filter(x => x.deliveredAt).map(x => new Date(x.deliveredAt).getTime());
   if (d.length) return Math.max(...d);
   if (!f.length || (o.tags || []).includes("Paid-InstaPay")) return 0;
-  const t = (o.transactions || []).filter(x => x.status === "SUCCESS" && (x.kind === "SALE" || x.kind === "CAPTURE")).map(x => new Date(x.processedAt).getTime());
+  const shipped = Math.min(...f.map(x => new Date(x.createdAt).getTime()));
+  const t = (o.transactions || []).filter(x => x.status === "SUCCESS" && (x.kind === "SALE" || x.kind === "CAPTURE")).map(x => new Date(x.processedAt).getTime()).filter(t => t > shipped);
   return t.length ? Math.max(...t) : 0;
 }
 
@@ -59,6 +60,7 @@ function statusOf(o){
   if (t.includes("COD-Sent")) return "sent";
   return "new";
 }
+const isPaidOnline = o => o.displayFinancialStatus === "PAID" && (o.tags || []).includes("Paid-InstaPay");
 function thanksOf(o){ return (o.tags || []).includes(THANKS_TAG) ? "thanked" : "topay"; }
 function postponeDate(o){ const t = (o.tags||[]).find(x => /^Deliver-\d{4}-\d{2}-\d{2}$/.test(x)); return t ? t.slice(8) : ""; }
 function isLate(o){ const s = statusOf(o); return (s === "new" || s === "sent") && (Date.now() - new Date(o.createdAt).getTime()) > 864e5; }
@@ -195,7 +197,7 @@ function confirmCard(o){
   const pills = [el("span",`pill p-${s}`, STATUSES[s].label)];
   if (s === "postponed" && postponeDate(o)) pills.push(el("span","pill p-postponed", "التوصيل: " + postponeDate(o)));
   if (isLate(o)) pills.push(el("span","pill p-late","عدّى 24 ساعة"));
-  const paidOnline = (o.tags || []).includes("Paid-InstaPay");
+  const paidOnline = isPaidOnline(o);
   if (paidOnline) pills.push(el("span","pill p-confirmed","💳 مدفوع InstaPay"));
   c.append(infoBlock(o, pills, ago(o.createdAt)));
 
@@ -290,6 +292,7 @@ async function gql(tool, query, variables){
   if (typeof p === "string"){ try { p = JSON.parse(p); } catch {} }
   return p && p.data ? p.data : p;
 }
+const MARK_PAID = "mutation($id: ID!){ orderMarkAsPaid(input: {id: $id}){ userErrors{ message } } }";
 const ADD = "mutation($id: ID!, $tags: [String!]!){ tagsAdd(id: $id, tags: $tags){ userErrors{ message } } }";
 const CANCEL = "mutation($id: ID!){ orderCancel(orderId: $id, reason: CUSTOMER, restock: true, notifyCustomer: false, staffNote: \"Refused on COD confirmation (GG Orders)\"){ orderCancelUserErrors{ message } } }";
 /* Refused/cancelled by the customer: after the tag is saved, cancel the order itself in Shopify (restock, no customer email). */
@@ -323,16 +326,19 @@ function setTags(o, key, date){
   if (key === "postponed") add.push("Deliver-" + date);
   return changeTags(o, remove, add);
 }
-/* Marking paid is done by hand in Shopify admin, so tag here and open the order for the manual step. */
+/* Record the payment on Shopify first: Bosta takes the amount to collect from the order when it ships. Tags come second,
+   so a failure leaves the button there to press again, and an order already recorded isn't paid twice. */
 async function markPaidOnline(o){
+  if (busy[o.id]) return;
+  if (o.displayFinancialStatus !== "PAID"){
+    busy[o.id] = true; render(); flash(o, "بيسجّل الدفع على Shopify…");
+    try { await gql("graphql_mutation", MARK_PAID, {id: o.id}); o.displayFinancialStatus = "PAID"; }
+    catch (e) { busy[o.id] = false; render(); flash(o, errText(e) + " الدفع مش متأكد إنه اتسجّل: دوس ↻ تحديث وشوف قبل ما تشحن.", true); return; }
+    busy[o.id] = false;
+  }
   const remove = (o.tags || []).filter(t => ALL_COD_TAGS.includes(t) || /^Deliver-/.test(t));
   await changeTags(o, remove, ["COD-Confirmed", "Paid-InstaPay"]);
-  const s = document.getElementById("st-" + short(o.id));
-  if (!s || !o.tags.includes("Paid-InstaPay")) return; // tagging failed: changeTags already showed the error
-  s.className = "status"; s.textContent = "اتأكد ✓ فاضل خطوة: ";
-  const a = el("a", "btn ok", "🔗 افتح الأوردر في Shopify");
-  a.href = STORE_URL + "/admin/orders/" + short(o.id); a.target = "_blank"; a.rel = "noopener";
-  s.append(a, el("div", "small", "ودوس هناك Collect payment ← Mark as paid."));
+  if (isPaidOnline(o)) flash(o, "اتسجّل مدفوع على Shopify ✓ اشحنه عادي، هيروح لبوسطة من غير تحصيل.");
 }
 function setThanks(o, on){ changeTags(o, on ? [] : [THANKS_TAG], on ? [THANKS_TAG] : []); }
 function flash(o, text, isErr){ const s = document.getElementById("st-" + short(o.id)); if (s){ s.textContent = text; s.className = "status" + (isErr ? " e" : ""); } }

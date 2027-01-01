@@ -17,7 +17,7 @@ globalThis.fetch = (async (url: any, init: any = {}) => {
 }) as any;
 console.warn = () => {};
 await import("../supabase/functions/orders-api/index.ts");
-const { newSession, sessionOk, allowed, ADD, CANCEL, MAX_PER_CALLER, SESSION_DAYS } = await import("../supabase/functions/orders-api/guard.ts");
+const { newSession, sessionOk, allowed, ADD, CANCEL, MARK_PAID, MAX_PER_CALLER, SESSION_DAYS } = await import("../supabase/functions/orders-api/guard.ts");
 
 let ip = 0; // a new address per test, so the in-memory counter of one test can't affect another
 beforeEach(() => { ip++; calls = []; failures = []; tableExists = true; });
@@ -27,7 +27,7 @@ const send = async (body: unknown, headers: Record<string, string> = {}, method 
 };
 const login = async () => (await send({ action: "login", password: env.APP_PASSWORD })).body.session as string;
 const ACTIONS = [
-  { query: "{ orders(first: 1) { nodes { id } } }" }, { query: CANCEL, variables: { id: "gid://shopify/Order/1" } }, { query: ADD, variables: { id: "gid://shopify/Order/1", tags: ["COD-Sent"] } },
+  { query: "{ orders(first: 1) { nodes { id } } }" }, { query: CANCEL, variables: { id: "gid://shopify/Order/1" } }, { query: MARK_PAID, variables: { id: "gid://shopify/Order/1" } }, { query: ADD, variables: { id: "gid://shopify/Order/1", tags: ["COD-Sent"] } },
   { action: "expenses_get", month: "2026-12" }, { action: "expenses_set", month: "2026-12", items: [] }, { action: "products_get" }, { action: "bosta_search", params: {} },
   ...["invoices_list", "invoice_save", "invoice_approve", "invoice_pay", "invoice_delete"].map((action) => ({ action, id: "00000000-0000-4000-8000-000000000000", amount: 1 })),
 ];
@@ -79,6 +79,8 @@ test("only the pages' own Shopify reads and writes pass", () => {
   for (const q of no) assert.equal(allowed(q, {}), false, q);
   assert.equal(allowed('{ orders(first: 5, after: "ab\\"c}", query: "a:>=\'1\'") { nodes { id } } }', {}), true);
   assert.equal(allowed(CANCEL, { id: "gid://shopify/Customer/1" }), false);
+  assert.equal(allowed(MARK_PAID, { id: "gid://shopify/Order/1" }), true);
+  assert.equal(allowed(MARK_PAID, { id: "gid://shopify/Customer/1" }), false);
   assert.equal(allowed(ADD, { id: "gid://shopify/Product/1", tags: ["COD-Sent"] }), false);
   assert.equal(allowed(ADD, { id: "gid://shopify/Order/1", tags: ["VIP"] }), false);
 });
