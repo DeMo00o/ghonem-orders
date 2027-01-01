@@ -83,6 +83,7 @@ const isBill = (m, v) => !v.draft && v.cur === "ج.م" && (v.date || "").startsW
 let bills = [], drafts = 0;
 const billed = () => sum(bills.map(v => v.counted));
 const collected = () => sum(of("delivered").map(r => r.amount));
+const namedExpenses = () => expenses.filter(e => e.name.trim() || e.amount);
 const spent = () => sum(expenses.map(e => e.amount));
 
 async function load(){
@@ -162,6 +163,11 @@ function render(){
   $("sources").replaceChildren(...src.map(([name, s]) => { const b = h("div", "bar"), t = h("div", "t"), i = h("span"); i.style.width = (src[0][1].v ? s.v / src[0][1].v * 100 : 0) + "%"; t.append(i); b.append(h("span", null, name), h("span", "muted", `${s.n} أوردر · ${fmtMoney(s.v)}`), t); return b; }));
   if (!src.length) $("sources").append(h("div", "muted", "مفيش بيانات."));
 
+  const line = (k, v, cls) => { const d = h("div", "line " + (cls || "")); d.append(h("span", null, k), h("span", "v", v)); return d; };
+  $("sum").replaceChildren(line("إجمالي الأوردرات", fmtMoney(collected()), "ok"), ...(billed() ? [line("مدفوع من فواتير الجملة", fmtMoney(billed()), "ok")] : []),
+    line("صافي الربح", fmtMoney(net), "net " + (net < 0 ? "bad" : "ok")), h("h2", "bad", "المصاريف"),
+    ...namedExpenses().map(e => line(e.name || "مصروف", fmtMoney(e.amount))), line("إجمالي المصاريف", fmtMoney(spent()), "net bad"));
+
   $("s-delivered").textContent = `✅ وصلت (${D.length})`; $("s-returned").textContent = `↩️ مرتجعات (${R.length})`;
   for (const k of ["delivered", "returned"]) $("s-" + k).setAttribute("aria-pressed", String(list === k));
   const show = of(list);
@@ -175,6 +181,29 @@ function render(){
 const shortDay = d => +d.slice(8) + "/" + +d.slice(5, 7);
 
 /* ---------- Excel ---------- */
+/* The owner's own monthly sheet, same columns, colours and order: delivered orders, then Total, Net Profit, Expenses line by line and their Total.
+   Wholesale gets its own line only when some was paid. Both sums include the empty row before them, so rows added there are counted. */
+function monthSheet(D, E){
+  const [y, mo] = month.split("-"), n = D.length, c = (v, st) => ({ v, st }), rows = [], heights = [];
+  const put = (height, ...cells) => { rows.push(cells.length ? [null, null, ...cells] : []); heights.push(height); };
+  const line = (height, look, label, money) => put(height, null, null, c(label, look), null, money);
+  put(34, c(`${y} Orders ${+mo}`, "title"));
+  put(20, ...["Number", "Date", "Name", "Mobile", "Cart", "Balance", "Location", "Paid by", "Done"].map(t => c(t, "head")));
+  for (let i = 0; i <= n; i++){ // one spare row at the end
+    const r = D[i], b = i % 2 ? "2" : "", day = r && (Date.UTC(...r.day.split("-").map((x, k) => x - (k === 1))) - Date.UTC(1899, 11, 30)) / DAY;
+    put(r ? Math.max(26, 14 * Math.ceil(r.items.length / 28)) : 26, ...(r ? [c(i + 1, "no" + b), c(day, "date" + b), c(r.customer, "name" + b), c(r.phone, "phone" + b), c(r.items, "text" + b), c(r.amount, "money" + b), c(r.place, "text" + b), c(r.pay === "COD" ? "COD" : "Online", "text" + b), c("✔", "done" + b)]
+      : ["no", "date", "name", "phone", "text", "money", "text", "text", "done"].map(k => ({ st: k + b }))));
+  }
+  const W = billed() ? n + 8 : 0, T = n + 6, N = (W || T) + 2, first = N + 6, X = first + E.length + 1;
+  put(15); put(15);
+  line(21, "label", "Total", { f: `SUM(H3:H${n + 3})`, v: collected(), st: "total" }); put(15);
+  if (W){ line(21, "label", "Wholesale", { f: `'الجملة'!K${bills.length + 2}`, v: billed(), st: "total" }); put(15); }
+  line(21, "label", "Net Profit", { f: `G${T}${W ? "+G" + W : ""}-G${X}`, v: r2(collected() + billed() - spent()), st: "total" }); put(15); put(15);
+  put(21, null, null, c("Expenses", "exp"), { st: "exp" }, { st: "exp" }); put(15); put(15);
+  E.forEach((e, i) => line(22, i % 2 ? "item2" : "item", e.name, { v: e.amount, st: i % 2 ? "cost2" : "cost" })); put(15);
+  line(21, "label", "Total", { f: `SUM(G${first}:G${X - 1})`, v: spent(), st: "cost" });
+  return { name: `Orders ${+mo}`, rows, heights, widths: [3.3, 0.9, 9.7, 14.7, 30.7, 17.7, 30.7, 13.7, 15.7, 11.7, 8.7], plain: true, freeze: 2 };
+}
 function sheets(){
   const head = ["م", "رقم الأوردر", "التاريخ", "الاسم", "الموبايل", "المنتجات", "المبلغ", "المحافظة", "الدفع", "المصدر"], widths = [5, 13, 12, 24, 18, 60, 13, 16, 11, 22];
   const table = rows => {
@@ -182,20 +211,12 @@ function sheets(){
     return [head, ...rows.map((r, i) => [{ v: i + 1, int: true }, r.name, r.day, r.customer, r.phone, r.items, r.amount, r.place, r.pay, r.source]),
       [null, null, null, null, null, { v: "الإجمالي", bold: true }, n ? { f: `SUM(G2:G${n + 1})`, v: sum(rows.map(r => r.amount)), bold: true, fill: true } : { v: 0, bold: true, fill: true }]];
   };
-  const D = of("delivered"), R = of("returned"), E = expenses.filter(e => e.name.trim() || e.amount), last = 8 + E.length;
+  const D = of("delivered"), R = of("returned"), E = namedExpenses();
   const n = bills.length, B = (k, f) => n ? { f, v: k, bold: true } : { v: 0, bold: true };
   const trade = [["م", "رقم الفاتورة", "التاريخ", "العميل", "الموبايل", "المنتجات", "الإجمالي", "المدفوع", "الباقي", "منها مع بوسطة", "داخل الحساب"],
     ...bills.map((v, i) => [{ v: i + 1, int: true }, v.no, v.date, v.name, v.phone, v.items.map(x => `${x.desc} x ${x.qty}`).join(" + "), v.net, v.paid, { f: `G${i + 2}-H${i + 2}`, v: r2(v.net - v.paid) }, v.via, { f: `H${i + 2}-J${i + 2}`, v: v.counted }]),
     [null, null, null, null, null, { v: "الإجمالي", bold: true }, ...["net", "paid", null, "via", "counted"].map((k, c) => B(sum(bills.map(v => k ? v[k] : v.net - v.paid)), `SUM(${"GHIJK"[c]}2:${"GHIJK"[c]}${n + 1})`))]];
-  const calc = [["البند", "القيمة"],
-    ["أوردرات وصلت", { v: D.length, int: true }], ["مرتجعات", { v: R.length, int: true }],
-    [{ v: "اللي اتجمع من العملاء", bold: true }, { f: `'وصلت'!G${D.length + 2}`, v: collected(), bold: true }],
-    [{ v: "المدفوع من فواتير الجملة", bold: true }, { f: `'الجملة'!K${n + 2}`, v: billed(), bold: true }],
-    [], [{ v: "المصاريف (زوّد أو عدّل هنا)", bold: true }], ...E.map(e => [e.name, e.amount]), [],
-    // the range includes the empty row above the total, so rows inserted there are counted too
-    [{ v: "إجمالي المصاريف", bold: true }, { f: `SUM(B8:B${last})`, v: spent(), bold: true }],
-    [{ v: "صافي الربح", bold: true }, { f: `B4+B5-B${last + 1}`, v: r2(collected() + billed() - spent()), bold: true, fill: true }]];
-  return [{ name: "وصلت", rows: table(D), widths, rtl: true }, { name: "مرتجعات", rows: table(R), widths, rtl: true }, { name: "الجملة", rows: trade, widths: [5, 14, 12, 24, 18, 60, 13, 13, 13, 15, 14], rtl: true }, { name: "الحساب", rows: calc, widths: [34, 18], rtl: true }];
+  return [monthSheet(D, E), { name: "مرتجعات", rows: table(R), widths, rtl: true }, { name: "الجملة", rows: trade, widths: [5, 14, 12, 24, 18, 60, 13, 13, 13, 15, 14], rtl: true }];
 }
 $("xlsx").onclick = () => {
   const a = h("a"); a.href = URL.createObjectURL(makeXlsx(sheets())); a.download = `Ghonem Group Orders - ${month}.xlsx`;
